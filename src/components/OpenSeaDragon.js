@@ -1,19 +1,31 @@
 import OpenSeaDragon from 'openseadragon'
 import { useEffect, useRef, useState, useMemo } from 'react'
 import drawRectangle from '../utils/drawCanvas'
-import overlayHandler from '../utils/handleOverlay'
+import overlayHandler, { clearSelection, handleShapes } from '../utils/handleOverlay'
 import OSDRectangle from '../utils/OSDRectangle'
+import OSDPolygon, { getSvgLayer } from '../utils/OSDPolygon'
+import drawPolygon from '../utils/drawPolygon'
 
 const OpenSeaDragonCanvas = ({
   currentAction,
+  objects = [],
   objectApparance = { fillStyle: 'red' },
   setObjects,
   backgroundSettings,
   setBackgroundSettings,
   setPreoloadObjects,
-  preloadObjects
+  preloadObjects,
+  toolCallbacks
 }) => {
   const [viewer, setViewer] = useState(null)
+  const polygonDrawer = useRef(null)
+  // The polygon tool button calls this to finish the polygon being drawn.
+  if (toolCallbacks) {
+    toolCallbacks.current = {
+      ...toolCallbacks.current,
+      drawPolygonShape: () => polygonDrawer.current && polygonDrawer.current.finish()
+    }
+  }
   const [openError, setOpenError] = useState(null)
   const wrapper = useRef(null)
   const cursorMap = useMemo(() => ({
@@ -54,6 +66,15 @@ const OpenSeaDragonCanvas = ({
     const renderPreloaded = () => {
         viewer.clearOverlays()
         preloadObjects.forEach(object => {
+          if (object.name === 'Polygon') {
+            const layer = getSvgLayer(viewer)
+            if (layer && Array.isArray(object.points) && object.points.length > 2) {
+              const polygon = new OSDPolygon(layer, object.points, object.apparance)
+              setObjects(objects => [...objects, polygon])
+            }
+            return
+          }
+          if (!object.scaled) return
           const overlayElement = document.createElement('div')
           overlayElement.style.background = object.apparance.fill
           overlayElement.style.borderWidth = object.apparance.strokeWidth
@@ -194,59 +215,116 @@ const OpenSeaDragonCanvas = ({
   }, [currentAction, cursorMap, viewer])
 
   /**
-   * Handle drawn object updates.
+   * Handle drawn object updates: attach select / move / resize / erase
+   * behaviour to the rectangles while the move or eraser tool is active.
    */
   useEffect(() => {
+    if (!viewer) return
+    const interactive = ['erasing', 'cursor'].includes(currentAction.toolName)
     /**
-     * Update stored object with new coords.
+     * Store new coordinates of a moved or resized rectangle.
      * @param {Object} osdRectangle
      */
-    const updateObjects = (osdRectangle) => {
-      osdRectangle.overlay = osdRectangle.location.getBounds(viewer.viewport)
-      osdRectangle.scaleWith(viewer.viewport.viewportToImageRectangle.bind(viewer.viewport))
-      setObjects(objects => {
-        objects.map(object => {
-          if (object.id === osdRectangle.id) {
-            object = osdRectangle
-          }
-          return object
-        })
-        return [...objects]
-      })
+    const updateObjects = (object) => {
+      if (typeof object.scaleWith === 'function') {
+        object.scaleWith(viewer.viewport.viewportToImageRectangle.bind(viewer.viewport))
+      }
+      setObjects(state => [...state])
     }
     /**
-   * Remove object from the canvas.
-   * @param {Object} object - The object to remove.
-   * @returns {void}
-   */
-    const deleteObject = (osdRectangle) => {
-      if (osdRectangle) {
-        setObjects(state => state.filter(obj => obj.id !== osdRectangle.id))
-        viewer.removeOverlay(osdRectangle.element)
+     * Remove object from the canvas.
+     * @param {Object} osdRectangle - The object to remove.
+     */
+    const deleteObject = (object) => {
+      if (object) {
+        object.overlayHandler && object.overlayHandler.destroy()
+        object.overlayHandler = null
+        setObjects(state => state.filter(obj => obj.id !== object.id))
+        if (object.name === 'Polygon') {
+          object.remove()
+        } else {
+          viewer.removeOverlay(object.element)
+        }
       }
     }
 
-    setObjects(objects => {
-      objects.map(el => {
-        el.element.dataset.tool = currentAction.toolName
-        if (['erasing', 'cursor'].includes(currentAction.toolName)) {
-          // Assign objects action based on tool.
-          el.overlayHandler = overlayHandler(el, viewer, updateObjects, deleteObject)
-        } else {
-          if (el.overlayHandler && typeof el.overlayHandler.destroy === 'function') {
-            try {
-              // Try to remove assignment.
-              el.overlayHandler.destroy()
-            } catch (e) {
-              // fail silently
-            }
-          }
+    // Polygons share one tracker on their SVG layer.
+    const layer = interactive ? getSvgLayer(viewer) : null
+    const shapesTracker = layer && handleShapes(layer, viewer, (id) => objects.find(object => object.id === id), updateObjects, deleteObject)
+
+    objects.forEach(object => {
+      if (!object.element || object.name === 'Polygon') return
+      object.element.dataset.tool = currentAction.toolName
+      if (interactive && !object.overlayHandler) {
+        object.overlayHandler = overlayHandler(object, viewer, updateObjects, deleteObject)
+      } else if (!interactive && object.overlayHandler) {
+        try {
+          object.overlayHandler.destroy()
+        } catch (e) {
+          // fail silently
         }
-        return el
-      })
-      return [...objects]
+        object.overlayHandler = null
+      }
     })
-  }, [currentAction, viewer, setObjects])
+    if (currentAction.toolName !== 'cursor') {
+      clearSelection()
+    }
+
+    /**
+     * Delete the selected rectangle with the Delete / Backspace key.
+     */
+    const onKeyDown = (e) => {
+      if (currentAction.toolName !== 'cursor' || !['Delete', 'Backspace'].includes(e.key)) return
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return
+      const selected = objects.find(object => object.element && object.element.classList.contains('is-selected'))
+      if (selected) {
+        e.preventDefault()
+        deleteObject(selected)
+      }
+    }
+    /**
+     * Pressing outside of a shape deselects it.
+     */
+    const onPointerDown = (e) => {
+      if (!(e.target && e.target.closest && e.target.closest('.ima-selectable, .openSeaDragon__VertexHandle'))) {
+        clearSelection()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    viewer.element && viewer.element.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      viewer.element && viewer.element.removeEventListener('pointerdown', onPointerDown)
+      shapesTracker && shapesTracker.destroy()
+    }
+  }, [currentAction.toolName, viewer, objects, setObjects])
+
+  /**
+   * Polygon drawing: one drawer per opened image.
+   */
+  useEffect(() => {
+    if (!viewer) return
+    const setup = () => {
+      polygonDrawer.current && polygonDrawer.current.destroy()
+      polygonDrawer.current = drawPolygon(viewer, (polygon) => setObjects(objects => [...objects, polygon]))
+    }
+    if (viewer.world && viewer.world.getItemCount() > 0) setup()
+    viewer.addHandler('open', setup)
+    return () => {
+      viewer.removeHandler('open', setup)
+      polygonDrawer.current && polygonDrawer.current.destroy()
+      polygonDrawer.current = null
+    }
+  }, [viewer, setObjects])
+
+  /**
+   * Switching to another tool finishes the polygon being drawn.
+   */
+  useEffect(() => {
+    if (currentAction.toolName !== 'pathDrawing' && polygonDrawer.current) {
+      polygonDrawer.current.finish()
+    }
+  }, [currentAction.toolName])
 
   /**
    * Handle canvas state.
@@ -265,18 +343,22 @@ const OpenSeaDragonCanvas = ({
      * Register events that should be added to canvas when image is rendered.
      */
     let rectangleTracker = null
+    const polygonHandlers = {
+      click: (event) => polygonDrawer.current && polygonDrawer.current.click(event),
+      move: (event) => polygonDrawer.current && polygonDrawer.current.move(event)
+    }
     const registerEventsOnCanvasOpen = () => {
       const tiledImage = viewer.world.getItemAt(0).getContentSize()
       setBackgroundSettings(state => ({ ...state, lrx: tiledImage.x, lry: tiledImage.y }))
       // Only one drawing tracker may exist, otherwise every press would
       // create several overlays.
       rectangleTracker && rectangleTracker.destroy()
-      rectangleTracker = drawRectangle(viewer, createOSDRectangle)
+      rectangleTracker = drawRectangle(viewer, createOSDRectangle, polygonHandlers)
     }
     if (viewer && viewer.world && viewer.world.getItemCount() > 0) {
       // The image is already open (e.g. the tool or colour changed), keep
       // drawing on it.
-      rectangleTracker = drawRectangle(viewer, createOSDRectangle)
+      rectangleTracker = drawRectangle(viewer, createOSDRectangle, polygonHandlers)
     }
 
     if (viewer) {

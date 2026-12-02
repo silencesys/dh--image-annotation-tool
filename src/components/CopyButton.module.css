@@ -1,0 +1,33 @@
+.CopyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .6rem;
+  margin: 0;
+  border: 1px solid rgba(var(--blue-500), .2);
+  border-radius: 1rem;
+  background-color: rgba(var(--blue-500), .1);
+  color: rgb(var(--blue-500));
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.2rem;
+  cursor: pointer;
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+}
+.CopyButton:hover {
+  background-color: rgba(var(--blue-500), .2);
+  border-color: rgba(var(--blue-500), .35);
+}
+.CopyButton:focus-visible {
+  outline: 2px solid rgb(var(--blue-500));
+  outline-offset: 1px;
+}
+.CopyButton_Copied,
+.CopyButton_Copied:hover {
+  background-color: rgba(46, 155, 106, .15);
+  border-color: rgba(46, 155, 106, .35);
+  color: rgb(46, 155, 106);
+}
+.CopyButton__Icon {
+  font-size: .8rem;
+}

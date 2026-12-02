@@ -1,16 +1,11 @@
 import ToolbarWindow from './ToolbarWindow'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faClipboard } from '@fortawesome/pro-duotone-svg-icons'
 import SyntaxHighlighter from 'react-syntax-highlighter'
 import style from './ToolbarJSON.module.css'
-import { copyTextToClipboard } from '../utils/clipboard'
+import CopyButton from './CopyButton'
 
 const TEIToolbar = ({ name, code, close, theme, onStart, onStop }) => {
   return (
-    <ToolbarWindow name={name} closeToolbar={close} onStart={onStart} onStop={onStop}>
-      <button className={style.Button} onClick={() => copyTextToClipboard(code)}>
-        <FontAwesomeIcon icon={faClipboard} />
-      </button>
+    <ToolbarWindow name={name} closeToolbar={close} onStart={onStart} onStop={onStop} actions={<CopyButton text={code} />}>
       <SyntaxHighlighter
         language='xml'
         className={style.Code}
