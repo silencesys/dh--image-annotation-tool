@@ -237,6 +237,22 @@ body {
 .openSeaDragon__Canvas:focus {
   outline: none;
 }
+.openSeaDragon__Error {
+  position: absolute;
+  left: 50%;
+  bottom: 2rem;
+  transform: translateX(-50%);
+  z-index: 2;
+  max-width: 560px;
+  padding: .75rem 1rem;
+  border-radius: .5rem;
+  background-color: rgb(var(--white));
+  border-left: 4px solid rgb(var(--red-500));
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.1), 0 5px 20px rgba(0, 0, 0, 0.1);
+  color: rgb(var(--black));
+  font-size: .85rem;
+  line-height: 1.3rem;
+}
 .openSeaDragon__Overlay {
   pointer-events: none;
 }

@@ -19,6 +19,7 @@ import { convertHexToRgb, convertRgbToHex } from './utils/colors'
 import Tooltip from './components/ToolTooltip'
 import { saveFile, openFile, getFileName } from './utils/fileHandling'
 import TEIToolbar from './components/ToolbarTEI'
+import { buildFacsimile } from './utils/tei'
 
 const App = () => {
   // Draggable error silenter.
@@ -27,8 +28,10 @@ const App = () => {
   // This state is used to store the current information about size of canvas
   // and name of the file that was used as a background image.
   const [backgroundSettings, setBackgroundSettings] = useState({
-    lrx: 0, lry: 0, fileName: null, url: null, reset: true, fileNameWithoutExtension: null
+    lrx: 0, lry: 0, fileName: null, url: null, reset: true, fileNameWithoutExtension: null, iiif: null, tileSourceType: null
   })
+  // IIIF Presentation manifest the current image comes from (if any).
+  const [manifest, setManifest] = useState(null)
   // Store current state of the editor.
   const [currentAction, setCurrentAction] = useState({ toolName: 'hand', callback: null, event: null })
   // This state is used to store the current state of dragging, so when user
@@ -62,7 +65,10 @@ const App = () => {
     }, {
       name: 'Open...',
       action: () => openFile(loadObjectsCanvas)
-    }, {}, {
+    }, ...(manifest ? [{
+      name: 'Choose page from manifest...',
+      action: () => setModal('ModalPagePicker')
+    }] : []), {}, {
       name: 'Save...',
       action: () => saveFile(
         `${backgroundSettings.fileName}.ima`, {
@@ -70,7 +76,9 @@ const App = () => {
           mode: mode,
           fileName: backgroundSettings.fileName,
           backgroundURL: mode === 'Canvas' ? backgroundSettings.imgData : backgroundSettings.url,
-          fileVersion: '1.0'
+          tileSourceType: mode === 'Canvas' ? null : backgroundSettings.tileSourceType,
+          iiif: mode === 'Canvas' ? null : backgroundSettings.iiif,
+          fileVersion: '1.1'
         })
     }, {}, {
       name: 'Refresh',
@@ -123,12 +131,20 @@ const App = () => {
     // Load content coresponding to the file.
     if (storedData.mode === 'OpenSeaCanvas' && storedData.backgroundURL) {
       setMode('OpenSeaCanvas')
-      const filename = getFileName(storedData.backgroundURL)
-      setBackgroundSettings({ url: storedData.backgroundURL, fileName: filename })
+      const filename = storedData.fileName || getFileName(storedData.backgroundURL)
+      setBackgroundSettings({
+        url: storedData.backgroundURL,
+        fileName: filename,
+        iiif: storedData.iiif || null,
+        tileSourceType: storedData.tileSourceType || null
+      })
+      setManifest(null)
+      document.title = `${filename} - Image Annotation Tool`
       // toolCallbacks.current.restoreObjects(storedData.objects)
     } else if (storedData.mode === 'Canvas') {
       setMode('Canvas')
-      setBackgroundSettings({ imgData: storedData.backgroundURL, fileName: storedData.fileName, reset: false })
+      setBackgroundSettings({ imgData: storedData.backgroundURL, fileName: storedData.fileName, reset: false, url: null, iiif: null })
+      setManifest(null)
     }
     // Preload stored objects
     setPreoloadObjects(storedData.objects)
@@ -145,6 +161,7 @@ const App = () => {
   const modalComponents = {
     ModalNew,
     ModalOpenUrl,
+    ModalPagePicker: ModalOpenUrl,
     ModalWhatsNew,
     ModalAbout,
     ModalFeedback
@@ -219,18 +236,46 @@ const App = () => {
       ...state,
       fileName: fileName,
       imgData: data,
+      // Reset the size so the new image is always fitted to the screen, even
+      // when it has the same dimensions as the previous one.
+      lrx: 0,
+      lry: 0,
+      url: null,
+      iiif: null,
+      tileSourceType: null,
       reset: true,
       fileNameWithoutExtension: fileName.substring(0, fileName.lastIndexOf('.'))
     }))
     document.title = `${fileName} - Image Annotation Tool`
     closeModal()
+    setManifest(null)
     setMode('Canvas')
   }
 
-  const openUrl = (url) => {
+  /**
+   * Open a remote image (IIIF image service, image from a IIIF manifest or DZI).
+   * @param {string} url - tile source URL
+   * @param {object} [meta] - { fileName, iiif, tileSourceType }
+   * @param {object} [sourceManifest] - parsed IIIF manifest the image comes from
+   */
+  const openUrl = (url, meta = {}, sourceManifest = null) => {
     if (url) {
-      const fileName = getFileName(url)
-      setBackgroundSettings(state => ({ ...state, fileName: fileName, url: url }))
+      if (objects.length && !window.confirm('Opening another image will remove the zones marked on the current one. Continue?')) {
+        return
+      }
+      const fileName = meta.fileName || getFileName(url)
+      setObjects([])
+      setPreoloadObjects([])
+      setBackgroundSettings(state => ({
+        ...state,
+        lrx: 0,
+        lry: 0,
+        fileName: fileName,
+        url: url,
+        iiif: meta.iiif || null,
+        tileSourceType: meta.tileSourceType || null
+      }))
+      setManifest(sourceManifest)
       document.title = `${fileName} - Image Annotation Tool`
       setMode('OpenSeaCanvas')
       setModal(null)
@@ -272,24 +317,8 @@ const App = () => {
     }))
   }
 
-  // The code snippet used in the renderer.
-  const code = `<facsimile>
-  <surface ulx="0" uly="0" lrx="${backgroundSettings.lrx}" lry="${backgroundSettings.lry}">
-    <graphic url="/${backgroundSettings.fileName}"/>
-` +
-  objects.map((box, index) => {
-    const name = backgroundSettings.fileName.substring(0, backgroundSettings.fileName.indexOf('.'))
-    const id = `fol-${name.substring(name.length - 3)}--${index + 1}`
-    switch (box.name) {
-      case 'Rectangle':
-        return `    <zone xml:id="${id}" ulx="${box.scaled.x}" uly="${box.scaled.y}" lrx="${box.scaled.rx}" lry="${box.scaled.ry}">\n`
-      case 'Polygon':
-        return `    <zone xml:id="${id}" points="${box.scaledPointsAsString}">\n`
-      default:
-        return ''
-    }
-  }).join('') + `  </surface>
-</facsimile>`
+  // The TEI <facsimile> snippet shown in the XML TEI window.
+  const code = buildFacsimile({ objects, backgroundSettings })
 
   const toolDescription = {
     cursor: {
@@ -433,6 +462,7 @@ const App = () => {
           handleOpenFile={openFile.bind(null, handleOpenFile, ['.png', '.jpg', '.gif', '.bmp'], 'image')}
           handleOpenUrl={() => setModal('ModalOpenUrl')}
           openUrl={openUrl}
+          manifest={modal === 'ModalPagePicker' ? manifest : null}
           doneCallback={() => setModal('ModalNew')}
         />
       </Modal>}

@@ -1,21 +1,38 @@
-[{
-  "title": "See marked zones in JSON",
-  "slug": "json-export",
-  "cover": "/whats-new/json-export.png",
-  "content": "IMA now supports displaying marked zones in JSON format. You can find it under the Window menu above."
-}, {
-  "title": "IIIF and DZI support",
-  "slug": "iiif-support",
-  "cover": "/whats-new/iiif-support.png",
-  "content": "IMA now supports zoning on IIIF and DZI images, simply choose File > New > Open URL and paste your high-resolution zoomable image URL."
-}, {
-  "title": "Enhanced tooltips for tools",
-  "slug": "enhanced-tooltips",
-  "cover": "/whats-new/enhanced-tooltips.png",
-  "content": "The tooltips for the tools have been improved to show the full name of the tool and its description with small video showing their functionality."
-}, {
-  "title": "New menus",
-  "slug": "new-menus",
-  "cover": "/whats-new/new-menus.png",
-  "content": "A new slightly more complex of menus was introduced. This will change will bring much convinient way to introduce new features in future."
-}]
+[
+  {
+    "title": "IIIF manifests",
+    "slug": "iiif-manifests",
+    "cover": "/whats-new/iiif-manifests.png",
+    "content": "You can now open IIIF manifests. Choose File > New > Open URL, paste the manifest URL and pick the page you want to annotate. Change pages any time with File > Choose page from manifest."
+  },
+  {
+    "title": "Valid TEI facsimile markup",
+    "slug": "valid-tei",
+    "cover": "/whats-new/valid-tei.png",
+    "content": "The XML TEI window now produces a valid <facsimile> element that you can copy and paste straight into your TEI file. Local images are linked by file name, so keep them in the same folder as the XML. Images from IIIF link to the IIIF image and canvas."
+  },
+  {
+    "title": "See marked zones in JSON",
+    "slug": "json-export",
+    "cover": "/whats-new/json-export.png",
+    "content": "IMA now supports displaying marked zones in JSON format. You can find it under the Window menu above."
+  },
+  {
+    "title": "IIIF and DZI support",
+    "slug": "iiif-support",
+    "cover": "/whats-new/iiif-support.png",
+    "content": "IMA now supports zoning on IIIF and DZI images, simply choose File > New > Open URL and paste your high-resolution zoomable image URL."
+  },
+  {
+    "title": "Enhanced tooltips for tools",
+    "slug": "enhanced-tooltips",
+    "cover": "/whats-new/enhanced-tooltips.png",
+    "content": "The tooltips for the tools have been improved to show the full name of the tool and its description with small video showing their functionality."
+  },
+  {
+    "title": "New menus",
+    "slug": "new-menus",
+    "cover": "/whats-new/new-menus.png",
+    "content": "A new slightly more complex of menus was introduced. This will change will bring much convinient way to introduce new features in future."
+  }
+]

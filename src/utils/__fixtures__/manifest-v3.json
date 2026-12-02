@@ -1,0 +1,74 @@
+{
+  "@context": "http://iiif.io/api/presentation/3/context.json",
+  "id": "https://example.org/iiif/ms-1/manifest.json",
+  "type": "Manifest",
+  "label": { "en": ["Psalter & Hours"], "cs": ["Žaltář"] },
+  "items": [
+    {
+      "id": "https://example.org/iiif/ms-1/canvas/f1r",
+      "type": "Canvas",
+      "label": { "none": ["f. 1r"] },
+      "width": 4000,
+      "height": 6000,
+      "items": [{
+        "id": "https://example.org/iiif/ms-1/page/f1r",
+        "type": "AnnotationPage",
+        "items": [{
+          "id": "https://example.org/iiif/ms-1/anno/f1r",
+          "type": "Annotation",
+          "motivation": "painting",
+          "target": "https://example.org/iiif/ms-1/canvas/f1r",
+          "body": {
+            "id": "https://images.example.org/iiif/3/f1r/full/max/0/default.jpg",
+            "type": "Image",
+            "format": "image/jpeg",
+            "width": 4000,
+            "height": 6000,
+            "service": [{ "id": "https://images.example.org/iiif/3/f1r", "type": "ImageService3", "profile": "level1" }]
+          }
+        }]
+      }]
+    },
+    {
+      "id": "https://example.org/iiif/ms-1/canvas/f1v",
+      "type": "Canvas",
+      "label": { "en": ["f. 1v"] },
+      "width": 4000,
+      "height": 6000,
+      "thumbnail": [{ "id": "https://example.org/thumbs/f1v.jpg", "type": "Image" }],
+      "items": [{
+        "type": "AnnotationPage",
+        "id": "https://example.org/iiif/ms-1/page/f1v",
+        "items": [{
+          "id": "https://example.org/iiif/ms-1/anno/f1v",
+          "type": "Annotation",
+          "motivation": "painting",
+          "body": {
+            "type": "Choice",
+            "items": [
+              { "id": "https://images.example.org/iiif/2/f1v-natural/full/full/0/default.jpg", "type": "Image",
+                "service": [{ "@id": "https://images.example.org/iiif/2/f1v-natural/", "@type": "ImageService2", "profile": "http://iiif.io/api/image/2/level2.json" }] },
+              { "id": "https://images.example.org/iiif/2/f1v-uv/full/full/0/default.jpg", "type": "Image" }
+            ]
+          }
+        }]
+      }]
+    },
+    {
+      "id": "https://example.org/iiif/ms-1/canvas/f2r",
+      "type": "Canvas",
+      "width": 1000,
+      "height": 1500,
+      "items": [{
+        "type": "AnnotationPage",
+        "id": "https://example.org/iiif/ms-1/page/f2r",
+        "items": [{
+          "id": "https://example.org/iiif/ms-1/anno/f2r",
+          "type": "Annotation",
+          "motivation": "painting",
+          "body": { "id": "https://example.org/static/f2r.png", "type": "Image", "format": "image/png", "width": 1000, "height": 1500 }
+        }]
+      }]
+    }
+  ]
+}

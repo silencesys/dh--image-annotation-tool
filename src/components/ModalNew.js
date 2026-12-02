@@ -31,7 +31,7 @@ const ModalNew = ({
           <FontAwesomeIcon icon={faBrowser} className={style.ModalNew__ChoiceButton__Icon} />
           Open URL...
         </button>
-        <p>Create new project from high resolution image on internet. <strong>Supported formats: DZI, IIIF</strong></p>
+        <p>Create new project from high resolution image on internet. <strong>Supported formats: IIIF manifests, IIIF images, DZI</strong></p>
         </div>
       </div>
     </div>

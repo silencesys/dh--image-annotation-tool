@@ -14,6 +14,7 @@ const OpenSeaDragonCanvas = ({
   preloadObjects
 }) => {
   const [viewer, setViewer] = useState(null)
+  const [openError, setOpenError] = useState(null)
   const wrapper = useRef(null)
   const cursorMap = useMemo(() => ({
     zoom: 'zoom-in',
@@ -28,31 +29,21 @@ const OpenSeaDragonCanvas = ({
   }), [])
 
   /**
-   * Initialize OpenSeadragon and canvas element.
+   * Initialize OpenSeadragon. The viewer is destroyed on unmount, which also
+   * keeps React 18 StrictMode (mount → unmount → mount) from creating two
+   * viewers in the same element.
    */
   useEffect(() => {
-    /**
-     * Destroy any surviving viewer instance and initialize new one.
-     */
-    const initOpenseadragon = () => {
-      viewer && viewer.destroy()
-      setViewer(
-        OpenSeaDragon({
-          id: 'openSeaDragonCanvas',
-          tileSources: backgroundSettings.url,
-          animationTime: 0.5,
-          showNavigator: false,
-          showNavigationControl: false
-        })
-      )
-    }
-    if (!viewer) {
-      // Init viewer only when there is no active instance.
-      initOpenseadragon()
-    }
+    const instance = OpenSeaDragon({
+      id: 'openSeaDragonCanvas',
+      animationTime: 0.5,
+      showNavigator: false,
+      showNavigationControl: false
+    })
+    setViewer(instance)
 
     return () => {
-      viewer && viewer.destroy()
+      instance.destroy()
     }
   }, [])
 
@@ -78,11 +69,22 @@ const OpenSeaDragonCanvas = ({
         })
     }
 
-    if (viewer) {
-      viewer.open(backgroundSettings.url)
-      viewer.addHandler('open', renderPreloaded)
+    if (viewer && backgroundSettings.url) {
+      // Images from IIIF manifests without an image service are plain images.
+      const tileSource = backgroundSettings.tileSourceType === 'image'
+        ? { type: 'image', url: backgroundSettings.url }
+        : backgroundSettings.url
+      const onOpenFailed = (event) => {
+        viewer.removeHandler('open', renderPreloaded)
+        setOpenError(event && event.message ? String(event.message) : 'The image could not be opened.')
+      }
+      setOpenError(null)
+      viewer.addOnceHandler('open', renderPreloaded)
+      viewer.addOnceHandler('open-failed', onOpenFailed)
+      viewer.addOnceHandler('open', () => viewer.removeHandler('open-failed', onOpenFailed))
+      viewer.open(tileSource)
     }
-  }, [backgroundSettings.url, viewer, preloadObjects, setObjects])
+  }, [backgroundSettings.url, backgroundSettings.tileSourceType, viewer, preloadObjects, setObjects])
 
   /**
    * Update state of canvas - cursor and OpenSeadragon manipulation.
@@ -262,10 +264,19 @@ const OpenSeaDragonCanvas = ({
     /**
      * Register events that should be added to canvas when image is rendered.
      */
+    let rectangleTracker = null
     const registerEventsOnCanvasOpen = () => {
       const tiledImage = viewer.world.getItemAt(0).getContentSize()
       setBackgroundSettings(state => ({ ...state, lrx: tiledImage.x, lry: tiledImage.y }))
-      drawRectangle(viewer, createOSDRectangle)
+      // Only one drawing tracker may exist, otherwise every press would
+      // create several overlays.
+      rectangleTracker && rectangleTracker.destroy()
+      rectangleTracker = drawRectangle(viewer, createOSDRectangle)
+    }
+    if (viewer && viewer.world && viewer.world.getItemCount() > 0) {
+      // The image is already open (e.g. the tool or colour changed), keep
+      // drawing on it.
+      rectangleTracker = drawRectangle(viewer, createOSDRectangle)
     }
 
     if (viewer) {
@@ -321,8 +332,9 @@ const OpenSeaDragonCanvas = ({
     }
 
     return () => {
+      rectangleTracker && rectangleTracker.destroy()
       if (viewer) {
-        viewer.removeAllHandlers('open')
+        viewer.removeHandler('open', registerEventsOnCanvasOpen)
         viewer.removeAllHandlers('canvas-release')
         viewer.removeAllHandlers('canvas-press')
       }
@@ -332,6 +344,11 @@ const OpenSeaDragonCanvas = ({
   return (
     <div className='openSeaDragon' ref={wrapper}>
       <div id='openSeaDragonCanvas' className='openSeaDragon__Canvas' />
+      {openError && (
+        <div className='openSeaDragon__Error' role='alert'>
+          <strong>The image could not be opened.</strong> {openError} Check the URL and that the server allows cross-origin (CORS) requests.
+        </div>
+      )}
     </div>
   )
 }
