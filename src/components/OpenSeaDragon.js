@@ -5,6 +5,7 @@ import overlayHandler, { clearSelection, handleShapes } from '../utils/handleOve
 import OSDRectangle from '../utils/OSDRectangle'
 import OSDPolygon, { getSvgLayer } from '../utils/OSDPolygon'
 import drawPolygon from '../utils/drawPolygon'
+import { loadTileSource } from '../utils/iiif'
 
 const OpenSeaDragonCanvas = ({
   currentAction,
@@ -90,20 +91,29 @@ const OpenSeaDragonCanvas = ({
         })
     }
 
+    let cancelled = false
     if (viewer && backgroundSettings.url) {
-      // Images from IIIF manifests without an image service are plain images.
-      const tileSource = backgroundSettings.tileSourceType === 'image'
-        ? { type: 'image', url: backgroundSettings.url }
-        : backgroundSettings.url
       const onOpenFailed = (event) => {
         viewer.removeHandler('open', renderPreloaded)
         setOpenError(event && event.message ? String(event.message) : 'The image could not be opened.')
       }
       setOpenError(null)
-      viewer.addOnceHandler('open', renderPreloaded)
-      viewer.addOnceHandler('open-failed', onOpenFailed)
-      viewer.addOnceHandler('open', () => viewer.removeHandler('open-failed', onOpenFailed))
-      viewer.open(tileSource)
+      // IIIF info.json is loaded first (through the CORS proxy if needed);
+      // images from manifests without an image service are plain images.
+      loadTileSource(backgroundSettings.url, backgroundSettings.tileSourceType)
+        .then(tileSource => {
+          if (cancelled) return
+          viewer.addOnceHandler('open', renderPreloaded)
+          viewer.addOnceHandler('open-failed', onOpenFailed)
+          viewer.addOnceHandler('open', () => viewer.removeHandler('open-failed', onOpenFailed))
+          viewer.open(tileSource)
+        })
+        .catch(error => {
+          if (!cancelled) setOpenError(error.message)
+        })
+    }
+    return () => {
+      cancelled = true
     }
   }, [backgroundSettings.url, backgroundSettings.tileSourceType, viewer, preloadObjects, setObjects])
 

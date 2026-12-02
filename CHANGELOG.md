@@ -1,5 +1,16 @@
 # Image Annotation Tool
 
+## 2.4.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-03
+
+### New Features
+* Double-clicking finishes a polygon on every kind of image; the double-clicked point is its last point.
+* IIIF manifests and images from servers that do not allow cross-origin requests (no CORS headers) can now be opened: their JSON documents are loaded through a small proxy (`/api/iiif-proxy`, a Vercel function). Image tiles are still loaded directly from the image server.
+
+### Fixes and changes
+* On local images the polygon being drawn is now shown while drawing (lines between the points and to the pointer), not only after it is finished.
+* The *XML TEI* and *JSON* windows can be dragged anywhere on the screen again (they were stuck horizontally); they stay below the menu bar and inside the window.
+* IIIF image services that declare an `http://` id are loaded over `https://` when the app runs on https, so the tiles are not blocked as mixed content.
+
 ## 2.3.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
 
 ### New Features

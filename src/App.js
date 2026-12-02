@@ -357,7 +357,7 @@ const App = () => {
     },
     polygon: {
       name: 'Polygon tool',
-      description: 'Click to canvas to add points, click again on this button to finish drawing.',
+      description: 'Click on the image to add points. Double-click to add the last point and finish the polygon (or click this button again).',
       img: '/tooltip/polygon.gif'
     }
   }

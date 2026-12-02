@@ -3,12 +3,16 @@ import { renderer } from './../utils/transformer'
 import Rectangle from './../utils/Rectangle'
 import Polygon from './../utils/Polygon'
 import { geometryOf, withGeometry, pathOf, handlesOf, handleAt, transformGeometry, HANDLE_CURSORS } from './../utils/canvasShapes'
+import { removeDuplicatePoints } from './../utils/points'
 
 // Size of selection handles and their hit area, in screen pixels.
 const HANDLE_SIZE_PX = 10
 const HANDLE_HIT_PX = 8
 // Smallest rectangle side when resizing, in screen pixels.
 const MIN_SIZE_PX = 6
+// Polygon points closer than this (in screen pixels) are merged, e.g. the
+// two clicks of a double-click.
+const DUPLICATE_DISTANCE_PX = 4
 
 const Canvas = ({
   currentAction,
@@ -50,6 +54,8 @@ const Canvas = ({
   const [hoveredId, setHoveredId] = useState(null)
   // Shape being moved / resized: { id, grip, start, startPoint, geometry }.
   const shapeDrag = useRef(null)
+  // Pointer position while a polygon is being drawn.
+  const polygonCursor = useRef(null)
   // Cursor map for certain actions.
   const cursorMap = useMemo(() => ({
     zoom: 'zoom-in',
@@ -64,8 +70,10 @@ const Canvas = ({
   // List of available callbacks for actions in the editor.
   toolCallbacks.current = {
     drawPolygonShape: () => {
-      if (points.length > 2) {
-        const path = new Polygon(points, scale, objectApparance)
+      // Points are stored in screen pixels relative to the image.
+      const cleaned = removeDuplicatePoints(points, DUPLICATE_DISTANCE_PX)
+      if (cleaned.length > 2) {
+        const path = new Polygon(cleaned, scale, objectApparance)
         setObjects(state => [...state, path])
         setPoints([])
       }
@@ -276,10 +284,35 @@ const Canvas = ({
    * Register an effect that will be triggered each time user adds a new point
    * to the canvas.
    */
-  useEffect(() => {
-    // Draw points with each new point added.
+  /**
+   * Draw the polygon being drawn: its points, the lines between them and a
+   * line from the last point to the pointer.
+   * @param {{x:number,y:number}|null} cursor - pointer position (same units as points)
+   */
+  const drawPolygonDraft = (cursor = polygonCursor.current) => {
+    // The drawing layer is shared with other tools (selection handles,
+    // temporary rectangle): only touch it while drawing a polygon.
+    if (!drawingLayer.current || currentAction.toolName !== 'pathDrawing') return
     const context = drawingLayer.current.getContext('2d')
     context.clearRect(0, 0, drawingLayer.current.width, drawingLayer.current.height)
+    if (!points.length) return
+    const line = cursor ? [...points, cursor] : points
+    context.save()
+    context.beginPath()
+    line.forEach(({ x, y }, index) => (index ? context.lineTo(x / scale, y / scale) : context.moveTo(x / scale, y / scale)))
+    if (line.length > 2) {
+      // Closing edge, so the shape is visible while drawing.
+      context.lineTo(points[0].x / scale, points[0].y / scale)
+      context.fillStyle = temporaryObjectApparance.fillStyle
+      context.globalAlpha = 0.5
+      context.fill()
+      context.globalAlpha = 1
+    }
+    context.lineWidth = 2 / scale
+    context.setLineDash([6 / scale, 4 / scale])
+    context.strokeStyle = temporaryObjectApparance.strokeStyle
+    context.stroke()
+    context.restore()
     points.forEach(point => {
       Polygon.drawPoint(context, {
         x: point.x,
@@ -288,7 +321,11 @@ const Canvas = ({
         ...temporaryObjectApparance
       }, scale)
     })
-  }, [points, scale, temporaryObjectApparance])
+  }
+  useEffect(() => {
+    if (!points.length) polygonCursor.current = null
+    drawPolygonDraft()
+  })
 
 
   /**
@@ -599,6 +636,21 @@ const Canvas = ({
   }
 
   /**
+   * Double-click finishes the polygon being drawn (the double-clicked point
+   * is its last point). With fewer than three points it only removes the
+   * duplicated point and drawing goes on.
+   */
+  const handleOnDoubleClickOnDrawingLayer = () => {
+    if (currentAction.toolName !== 'pathDrawing') return
+    const cleaned = removeDuplicatePoints(points, DUPLICATE_DISTANCE_PX)
+    if (cleaned.length > 2) {
+      toolCallbacks.current.drawPolygonShape()
+    } else if (cleaned.length !== points.length) {
+      setPoints(cleaned)
+    }
+  }
+
+  /**
    * Handle on mouse move events on the drawing layer. This should be used as
    * a crossroad to redirect to other actions.
    * @param {Object} event - The event that triggered the drawing.
@@ -607,6 +659,13 @@ const Canvas = ({
     switch (currentAction.toolName) {
       case 'rectangleDrawing':
         drawTemporaryRectangle(e)
+        break
+      case 'pathDrawing':
+        if (points.length) {
+          const bounding = drawingLayer.current.getBoundingClientRect()
+          polygonCursor.current = { x: e.clientX - bounding.left, y: e.clientY - bounding.top }
+          drawPolygonDraft()
+        }
         break
       default:
         // Do nothing
@@ -659,6 +718,7 @@ const Canvas = ({
           width={400}
           height={400}
           onMouseDown={handleOnMouseDownOnDrawingLayer}
+          onDoubleClick={handleOnDoubleClickOnDrawingLayer}
           onMouseUp={handleOnMouseUpOnDrawingLayer}
           onMouseMove={handleOnMouseMoveOnDrawingLayer}
           onMouseLeave={handleOnMouseUpOnDrawingLayer}
