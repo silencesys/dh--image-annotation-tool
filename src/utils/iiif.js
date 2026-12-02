@@ -233,26 +233,82 @@ export const parseManifest = (json, url = null) => {
 }
 
 /**
+ * Endpoint that loads IIIF JSON documents from servers without CORS headers
+ * (api/iiif-proxy.js on Vercel, src/setupProxy.js with `npm start`). Set
+ * REACT_APP_IIIF_PROXY to use another proxy, or to an empty string to turn
+ * the fallback off.
+ */
+export const PROXY_ENDPOINT = process.env.REACT_APP_IIIF_PROXY !== undefined
+  ? process.env.REACT_APP_IIIF_PROXY
+  : '/api/iiif-proxy'
+
+export const proxiedUrl = (url) => `${PROXY_ENDPOINT}?url=${encodeURIComponent(url)}`
+
+const JSON_ACCEPT = { headers: { Accept: 'application/ld+json, application/json;q=0.9, */*;q=0.8' } }
+
+/**
+ * Fetch a URL. When the browser blocks the request (network or CORS error),
+ * load it through the IIIF proxy instead.
+ *
+ * Resolves with { response, viaProxy }. Rejects with the original error when
+ * the proxy is not available, or with an error having `proxyFailed: true`
+ * and the proxy's explanation when the proxy could not load it either.
+ * @param {string} url
+ * @param {Function} fetcher
+ */
+export const fetchWithProxyFallback = async (url, fetcher = (...args) => window.fetch(...args)) => {
+  try {
+    return { response: await fetcher(url, JSON_ACCEPT), viaProxy: false }
+  } catch (directError) {
+    if (!PROXY_ENDPOINT) throw directError
+    let response
+    try {
+      response = await fetcher(proxiedUrl(url), JSON_ACCEPT)
+    } catch (e) {
+      throw directError
+    }
+    const contentType = (response.headers && response.headers.get && response.headers.get('content-type')) || ''
+    // Hosting without the proxy (e.g. a static server answering with the
+    // app's index.html): behave as if there was no proxy.
+    if (!contentType.includes('json')) throw directError
+    if (!response.ok) {
+      let message = ''
+      try {
+        message = (await response.json()).error || ''
+      } catch (e) {
+        // ignore
+      }
+      const error = new Error(`The server does not allow loading its documents from other websites (CORS), and loading it through the proxy failed${message ? `: ${message}` : '.'}`)
+      error.proxyFailed = true
+      throw error
+    }
+    return { response, viaProxy: true }
+  }
+}
+
+/**
  * Load a URL and tell what it points to.
  *
  * Resolves with one of:
- *  - { kind: 'manifest', manifest }        IIIF Presentation 2/3 manifest
- *  - { kind: 'image', tileSource, info }   IIIF Image API info.json
- *  - { kind: 'other', tileSource }         anything else (e.g. DZI), passed to OpenSeadragon as-is
+ *  - { kind: 'manifest', manifest, viaProxy }        IIIF Presentation 2/3 manifest
+ *  - { kind: 'image', tileSource, info, viaProxy }   IIIF Image API info.json
+ *  - { kind: 'other', tileSource }                   anything else (e.g. DZI), passed to OpenSeadragon as-is
  *
- * Rejects when the server answers with an HTTP error or the document is a
- * IIIF Collection.
+ * Rejects when the server answers with an HTTP error, the document is a
+ * IIIF Collection, or neither the browser nor the proxy could load it.
  *
  * @param {string} url
  * @param {Function} [fetcher]
  */
 export const resolveIiifUrl = async (url, fetcher = (...args) => window.fetch(...args)) => {
   let response
+  let viaProxy = false
   try {
-    response = await fetcher(url, { headers: { Accept: 'application/ld+json, application/json;q=0.9, */*;q=0.8' } })
+    ({ response, viaProxy } = await fetchWithProxyFallback(url, fetcher))
   } catch (error) {
-    // Network / CORS failure: still let OpenSeadragon try (it may succeed for
-    // tile sources it understands); it reports its own errors.
+    if (error.proxyFailed) throw error
+    // Network failure and no proxy: still let OpenSeadragon try (it may
+    // succeed for tile sources it understands); it reports its own errors.
     return { kind: 'other', tileSource: url, error }
   }
   if (!response.ok) {
@@ -270,7 +326,7 @@ export const resolveIiifUrl = async (url, fetcher = (...args) => window.fetch(..
 
   const type = detectResourceType(json)
   if (type === 'manifest3' || type === 'manifest2') {
-    return { kind: 'manifest', manifest: parseManifest(json, url) }
+    return { kind: 'manifest', manifest: parseManifest(json, url), viaProxy }
   }
   if (type === 'collection') {
     throw new Error('This is a IIIF Collection. Please open one of the manifests it contains.')
@@ -281,6 +337,7 @@ export const resolveIiifUrl = async (url, fetcher = (...args) => window.fetch(..
     return {
       kind: 'image',
       tileSource: url,
+      viaProxy,
       info: {
         serviceId: id,
         serviceVersion: version,
@@ -301,3 +358,46 @@ export const canvasFileName = (manifest, canvas) => {
   const label = ((canvas && canvas.label) || '').trim()
   return label || `canvas-${((canvas && canvas.index) || 0) + 1}`
 }
+
+/**
+ * Tile source for OpenSeadragon. IIIF info.json documents are loaded here
+ * (through the proxy when the server does not allow CORS) and handed to
+ * OpenSeadragon as objects, so it does not need to request them itself.
+ * Image tiles are then loaded directly from the image server, which works
+ * without CORS. Anything else (e.g. DZI) is returned as the URL.
+ * @param {string} url
+ * @param {string|null} tileSourceType - 'image' for plain images
+ * @param {Function} [fetcher]
+ */
+export const loadTileSource = async (url, tileSourceType = null, fetcher = (...args) => window.fetch(...args)) => {
+  if (tileSourceType === 'image') return { type: 'image', url }
+  let response
+  try {
+    ({ response } = await fetchWithProxyFallback(url, fetcher))
+  } catch (error) {
+    if (error.proxyFailed) throw error
+    return url
+  }
+  if (!response.ok) return url
+  let json
+  try {
+    json = JSON.parse(await response.text())
+  } catch (e) {
+    return url
+  }
+  const type = detectResourceType(json)
+  if (type !== 'image3' && type !== 'image2') return url
+  // OpenSeadragon builds tile URLs from the id of the image service.
+  if (type === 'image3' && !json.id && !json['@id']) json.id = normaliseServiceId(url)
+  if (type === 'image2' && !json['@id'] && !json.id) json['@id'] = normaliseServiceId(url)
+  // Some servers declare an http:// id even when served over https; on an
+  // https page the tiles would then be blocked as mixed content.
+  if (pageProtocol() === 'https:') {
+    ['id', '@id'].forEach(key => {
+      if (typeof json[key] === 'string' && json[key].startsWith('http://')) json[key] = `https://${json[key].slice(7)}`
+    })
+  }
+  return json
+}
+
+const pageProtocol = () => (typeof window !== 'undefined' && window.location ? window.location.protocol : '')
