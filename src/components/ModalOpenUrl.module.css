@@ -23,3 +23,90 @@
 .ModalOpenUrl__Button:hover {
   background-color: rgb(var(--red-500));
 }
+.ModalOpenUrl__Button:disabled {
+  opacity: .6;
+  cursor: progress;
+}
+.ModalOpenUrl__Hint {
+  margin: 0;
+  max-width: 400px;
+  color: rgb(var(--grey-500));
+  font-size: .8rem;
+  line-height: 1.2rem;
+}
+.ModalOpenUrl__Error {
+  margin: .75rem 0 0;
+  max-width: 400px;
+  color: rgb(var(--red-500));
+  font-size: .8rem;
+  line-height: 1.2rem;
+}
+.ModalOpenUrl__Picker {
+  width: min(760px, 90vw);
+}
+.ModalOpenUrl__PickerHead {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+}
+.ModalOpenUrl__Grid {
+  list-style: none;
+  margin: .5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: .75rem;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.ModalOpenUrl__Canvas {
+  width: 100%;
+  background: transparent;
+  border: 1px solid rgb(var(--grey-200));
+  border-radius: .5rem;
+  padding: .5rem;
+  color: rgb(var(--black));
+  cursor: pointer;
+  transition: all .2s ease;
+}
+.ModalOpenUrl__Canvas:hover:not(:disabled) {
+  border-color: rgb(var(--red-500));
+  color: rgb(var(--red-500));
+}
+.ModalOpenUrl__Canvas:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+.ModalOpenUrl__Thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 110px;
+  background-color: rgb(var(--grey-100));
+  border-radius: .25rem;
+  overflow: hidden;
+}
+.ModalOpenUrl__Thumb img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.ModalOpenUrl__Label {
+  display: block;
+  margin-top: .4rem;
+  font-size: .75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ModalOpenUrl__LinkButton {
+  margin-top: 1rem;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: rgb(var(--blue-500));
+  cursor: pointer;
+  font-size: .8rem;
+}
+.ModalOpenUrl__LinkButton:hover {
+  color: rgb(var(--red-500));
+}

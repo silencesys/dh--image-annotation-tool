@@ -19,7 +19,7 @@ const TEIToolbar = ({ name, code, close, theme, onStart, onStop }) => {
         {code}
       </SyntaxHighlighter>
       <p className='optionsPane__Description'>
-        You should use <span className='code'>@facs</span> attribute to align transcription with the image.
+        Paste into your TEI file between <code>&lt;teiHeader&gt;</code> and <code>&lt;text&gt;</code>; link transcription with <code>@facs</code>, e.g. <code>&lt;lb facs="#id"/&gt;</code>. Keep local images next to the XML file.
       </p>
     </ToolbarWindow>
   )

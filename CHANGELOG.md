@@ -1,5 +1,26 @@
 # Image Annotation Tool
 
+## 2.2.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
+
+### New Features
+* Open IIIF Presentation API 3 manifests (Presentation API 2 manifests work too). After opening a manifest you pick the page (canvas) to annotate, and can switch pages with *File > Choose page from manifest...*.
+* The *XML TEI* window now outputs a `<facsimile>` element that is valid TEI P5 (checked against `tei_all`) and can be pasted straight into a TEI file.
+  * Every `<zone>` is now a closed, empty element; attribute values are escaped and `xml:id`s are always valid.
+  * Local images are referenced by their file name, so they are expected in the same folder as the XML file.
+  * Images from IIIF reference the full IIIF image and the canvas (`surface/@sameAs`).
+  * The surface itself gets an `xml:id`, so it can be referenced from `<pb facs="#…"/>`.
+* Both features are introduced on the *What's new* welcome screen.
+
+### Fixes and changes
+* Opening a remote image that fails (wrong URL, missing CORS headers) now shows an error instead of an empty canvas.
+* Opening another image no longer keeps zones from the previous one (you are asked first).
+* A new image is always fitted to the screen, even when it has the same size as the previous one.
+* The OpenSeadragon viewer and its drawing handlers are cleaned up properly when images change.
+* Pressing *Enter* in the *Open URL* dialog opens the URL you typed.
+* Fixed a React warning (`findDOMNode`) from the draggable tool windows.
+* Dependencies updated: React 18, OpenSeadragon 6, react-syntax-highlighter 16, react-draggable 4.7, web-vitals 6, Testing Library (React 16, jest-dom 6, user-event 14), react-fontawesome 0.2.
+* Added unit tests for the IIIF and TEI code.
+
 ## 2.1.1 &#8239;&#8239;&#8239;&#8239; 🗓 2021-10-04
 
 ### New Features

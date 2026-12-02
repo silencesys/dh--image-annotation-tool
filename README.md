@@ -8,6 +8,14 @@ Image annotation tool is a web application that allows users to mark zones of in
 
 ## Usage
 Visit [the app website](http://ima.coders.tools/), open your image and start annotating.
+
+Supported sources:
+- local images (JPG, PNG, GIF, BMP),
+- IIIF manifests – Presentation API 3 (and 2), you choose the page to annotate,
+- IIIF images – Image API 2 and 3 (`info.json`),
+- Deep Zoom images (DZI).
+
+Open *Window > XML TEI* to get a `<facsimile>` element that you can paste into your TEI file (between `<teiHeader>` and `<text>`). Local images are referenced by file name, so keep them in the same folder as the XML file. Use `@facs` to link the transcription to the zones, e.g. `<lb facs="#fol-01r--1"/>`.
 The app can be installed as PWA (Progressive Web App).
 
 ## Development
@@ -31,6 +39,14 @@ Then you need to install the dependencies.
 ```bash
 cd ImageAnnotationTool
 npm install
+```
+
+The icons come from Font Awesome Pro, so you need a Font Awesome npm token in the `FONTAWESOME_NPM_AUTH_TOKEN` environment variable (see `.npmrc`).
+
+Run the tests with:
+
+```bash
+npm test
 ```
 
 Next you can run the application.
