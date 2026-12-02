@@ -1,10 +1,7 @@
 .Window {
-  position: fixed;
+  position: relative;
   width: 300px;
-  max-height: 300px;
-  top: 10%;
-  right: 5%;
-  z-index: 99;
+  pointer-events: auto;
   background-color: rgb(var(--white));
   box-shadow: 0 0 5px rgba(0, 0, 0, 0.1), 0 5px 20px rgba(0, 0, 0, 0.1);
   border-radius: .5rem;
@@ -32,7 +29,12 @@
   margin: 0;
   font-weight: normal;
 }
-.Title button {
+.Actions {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+.Close {
   color: rgb(var(--grey-800));
   border-radius: .25rem;
   width: 20px;
@@ -41,6 +43,19 @@
   border: none;
   transition: all .3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
-.Title button:hover {
+.Close:hover {
   color: rgb(var(--white-button));
+}
+/* Windows are stacked in a column in the top-right corner: when one is
+   closed, the windows below it move up. */
+.Stack {
+  position: fixed;
+  top: 10%;
+  right: 5%;
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1rem;
+  pointer-events: none;
 }

@@ -19,7 +19,11 @@ import { convertHexToRgb, convertRgbToHex } from './utils/colors'
 import Tooltip from './components/ToolTooltip'
 import { saveFile, openFile, getFileName } from './utils/fileHandling'
 import TEIToolbar from './components/ToolbarTEI'
+import windowStyle from './components/ToolbarWindow.module.css'
 import { buildFacsimile } from './utils/tei'
+
+// Order in which the code windows are stacked.
+const WINDOW_ORDER = ['XML TEI', 'JSON']
 
 const App = () => {
   // Draggable error silenter.
@@ -55,7 +59,8 @@ const App = () => {
     fillStyle: config.temporaryFill, strokeStyle: config.temporaryStrokeFill, lineWidth: 3
   }), [])
   const [modal, setModal] = useState('ModalWhatsNew')
-  const [windows, setWindows] = useState([])
+  // Code windows; the XML TEI window is open by default.
+  const [windows, setWindows] = useState([{ name: 'XML TEI', element: TEIToolbar }])
   // Menu items
   const menuItems = [{
     name: 'File',
@@ -174,7 +179,9 @@ const App = () => {
   const showWindow = (windowName, element, content) => {
     if (!windows.find(win => win.name === windowName)) {
       setWindows(state => {
+        // Keep a fixed order so JSON is always stacked below XML TEI.
         return [...state, { name: windowName, element, content }]
+          .sort((a, b) => WINDOW_ORDER.indexOf(a.name) - WINDOW_ORDER.indexOf(b.name))
       })
     } else {
       closeWindow(windowName)
@@ -318,7 +325,9 @@ const App = () => {
   }
 
   // The TEI <facsimile> snippet shown in the XML TEI window.
-  const code = buildFacsimile({ objects, backgroundSettings })
+  const code = backgroundSettings.fileName
+    ? buildFacsimile({ objects, backgroundSettings })
+    : '<!-- Open an image to get its <facsimile> markup. -->'
 
   const toolDescription = {
     cursor: {
@@ -386,13 +395,14 @@ const App = () => {
               <FontAwesomeIcon icon={faMousePointer} />
             </button>
           </Tooltip>
-          {/* Disable path drawing tool as path drawing is not yet supported in OpenSeadragon */}
-          {mode !== 'OpenSeaCanvas' && <Tooltip tool={toolDescription.polygon}><button
-            onClick={(e) => selectTool(e, 'pathDrawing', toolCallbacks?.current?.drawPolygonShape)}
-            className={currentAction.toolName === 'pathDrawing' ? 'toolsPane__Confirmation' : ''}
-          >
-            <FontAwesomeIcon icon={faDrawPolygon} />
-          </button></Tooltip>}
+          <Tooltip tool={toolDescription.polygon}>
+            <button
+              onClick={(e) => selectTool(e, 'pathDrawing', () => toolCallbacks?.current?.drawPolygonShape?.())}
+              className={currentAction.toolName === 'pathDrawing' ? 'toolsPane__Confirmation' : ''}
+            >
+              <FontAwesomeIcon icon={faDrawPolygon} />
+            </button>
+          </Tooltip>
           <Tooltip tool={toolDescription.rectangle}>
             <button
               onClick={(e) => selectTool(e, 'rectangleDrawing')}
@@ -442,20 +452,22 @@ const App = () => {
           </div>
         </div>
       </Draggable>
-      {windows && windows.map(({ element: Element, content, name }) => {
-        return (
-          <Element
-            key={name}
-            name={name}
-            content={objects}
-            close={closeWindow.bind(null, name)}
-            theme={codeTheme}
-            code={code} // @TODO: Remove this when I decide how to pass other options down
-            onStart={() => setisDragging(true)}
-            onStop={() => setisDragging(false)}
-          />
-        )
-      })}
+      <div className={windowStyle.Stack}>
+        {windows && windows.map(({ element: Element, content, name }) => {
+          return (
+            <Element
+              key={name}
+              name={name}
+              content={objects}
+              close={closeWindow.bind(null, name)}
+              theme={codeTheme}
+              code={code} // @TODO: Remove this when I decide how to pass other options down
+              onStart={() => setisDragging(true)}
+              onStop={() => setisDragging(false)}
+            />
+          )
+        })}
+      </div>
       {modal && <Modal>
         <SelectedModal
           closeModal={closeModal}

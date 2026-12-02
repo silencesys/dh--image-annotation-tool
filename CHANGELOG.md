@@ -1,5 +1,19 @@
 # Image Annotation Tool
 
+## 2.3.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
+
+### New Features
+* Shapes can be edited with the move tool on every kind of image (local, IIIF and DZI): click a shape to select it, drag it to move it, drag the handles to resize a rectangle or to move a polygon point. *Delete* removes the selected shape, *Escape* deselects it.
+* Polygons can now be drawn on IIIF and DZI images too: click to add points, finish by clicking the first point, pressing *Enter* or clicking the polygon tool again (*Escape* cancels).
+* The *XML TEI* window is open by default; the *JSON* window stacks below it (and moves up when *XML TEI* is closed).
+* The copy button of the code windows is now a clearly visible *Copy* button in the window title, confirming with *Copied*.
+
+### Fixes and changes
+* Rectangles on IIIF and DZI images can be moved again, and no longer jump when another tool is selected.
+* Moving a shape on a local image keeps its place in the list, so TEI zone identifiers no longer change after a move.
+* Shapes on local images are no longer lost when the mouse is released outside the image while moving them.
+* Fixed a React warning (`findDOMNode`) from the draggable tool windows.
+
 ## 2.2.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
 
 ### New Features
@@ -17,7 +31,6 @@
 * A new image is always fitted to the screen, even when it has the same size as the previous one.
 * The OpenSeadragon viewer and its drawing handlers are cleaned up properly when images change.
 * Pressing *Enter* in the *Open URL* dialog opens the URL you typed.
-* Fixed a React warning (`findDOMNode`) from the draggable tool windows.
 * Dependencies updated: React 18, OpenSeadragon 6, react-syntax-highlighter 16, react-draggable 4.7, web-vitals 6, Testing Library (React 16, jest-dom 6, user-event 14), react-fontawesome 0.2.
 * Added unit tests for the IIIF and TEI code.
 
