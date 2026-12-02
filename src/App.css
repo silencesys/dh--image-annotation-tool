@@ -271,6 +271,89 @@ body {
 .cursor .openSeaDragon__Overlay:hover {
   cursor: move;
 }
+.openSeaDragon__Overlay {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+.cursor .openSeaDragon__Overlay.is-selected {
+  border-color: rgba(173, 90, 46) !important;
+  background: rgba(173, 90, 46, 0.35) !important;
+  cursor: move;
+}
+.openSeaDragon__Handle {
+  display: none;
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  background: rgb(255, 255, 255);
+  border: 2px solid rgb(173, 90, 46);
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+}
+.cursor .openSeaDragon__Overlay.is-selected .openSeaDragon__Handle {
+  display: block;
+}
+.openSeaDragon__Handle--nw { left: 0; top: 0; cursor: nwse-resize; }
+.openSeaDragon__Handle--n { left: 50%; top: 0; cursor: ns-resize; }
+.openSeaDragon__Handle--ne { left: 100%; top: 0; cursor: nesw-resize; }
+.openSeaDragon__Handle--e { left: 100%; top: 50%; cursor: ew-resize; }
+.openSeaDragon__Handle--se { left: 100%; top: 100%; cursor: nwse-resize; }
+.openSeaDragon__Handle--s { left: 50%; top: 100%; cursor: ns-resize; }
+.openSeaDragon__Handle--sw { left: 0; top: 100%; cursor: nesw-resize; }
+.openSeaDragon__Handle--w { left: 0; top: 50%; cursor: ew-resize; }
+.openSeaDragon__SvgLayer {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.openSeaDragon__SvgLayer svg {
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.openSeaDragon__Shape {
+  pointer-events: none;
+}
+.cursor .openSeaDragon__Shape,
+.erasing .openSeaDragon__Shape {
+  pointer-events: visiblePainted;
+}
+.cursor .openSeaDragon__Shape:hover,
+.erasing .openSeaDragon__Shape:hover,
+.cursor .openSeaDragon__Shape.is-selected {
+  stroke: rgb(173, 90, 46);
+  fill: rgba(173, 90, 46, 0.4);
+}
+.cursor .openSeaDragon__Shape { cursor: move; }
+.erasing .openSeaDragon__Shape { cursor: pointer; }
+.openSeaDragon__DraftLine {
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.openSeaDragon__DraftPoint {
+  stroke: rgb(173, 90, 46);
+  pointer-events: none;
+}
+.openSeaDragon__DraftPoint--first {
+  stroke: rgb(30, 62, 111);
+}
+.openSeaDragon__VertexHandle {
+  stroke: rgb(173, 90, 46);
+  pointer-events: none;
+}
+.cursor .openSeaDragon__VertexHandle {
+  pointer-events: stroke;
+  cursor: grab;
+}
+.openSeaDragon__VertexHandleInner {
+  stroke: rgb(255, 255, 255);
+  pointer-events: none;
+}
 .Modal__TitleBar {
   display: flex;
   justify-content: space-between;

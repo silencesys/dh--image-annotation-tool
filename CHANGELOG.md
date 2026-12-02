@@ -10,6 +10,10 @@
   * Images from IIIF reference the full IIIF image and the canvas (`surface/@sameAs`).
   * The surface itself gets an `xml:id`, so it can be referenced from `<pb facs="#…"/>`.
 * Both features are introduced on the *What's new* welcome screen.
+* Polygons can now be drawn on IIIF and DZI images too: click to add points, finish by clicking the first point, pressing *Enter* or clicking the polygon tool again (*Escape* cancels).
+* Shapes on IIIF and DZI images can be selected with the move tool: drag to move, drag the handles to resize rectangles or to move polygon points, press *Delete* to remove.
+* The *XML TEI* window is open by default; the *JSON* window stacks below it (and moves up when *XML TEI* is closed).
+* The copy button of the code windows is now a clearly visible *Copy* button in the window title, confirming with *Copied*.
 
 ### Fixes and changes
 * Opening a remote image that fails (wrong URL, missing CORS headers) now shows an error instead of an empty canvas.
@@ -17,6 +21,7 @@
 * A new image is always fitted to the screen, even when it has the same size as the previous one.
 * The OpenSeadragon viewer and its drawing handlers are cleaned up properly when images change.
 * Pressing *Enter* in the *Open URL* dialog opens the URL you typed.
+* Rectangles on IIIF and DZI images can be moved again, and no longer jump when another tool is selected.
 * Fixed a React warning (`findDOMNode`) from the draggable tool windows.
 * Dependencies updated: React 18, OpenSeadragon 6, react-syntax-highlighter 16, react-draggable 4.7, web-vitals 6, Testing Library (React 16, jest-dom 6, user-event 14), react-fontawesome 0.2.
 * Added unit tests for the IIIF and TEI code.

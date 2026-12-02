@@ -2,9 +2,18 @@ import OpenSeadragon from 'openseadragon'
 
 let drag = null
 
-function drawRectangle (canvas, callback) {
+/**
+ * The drawing tracker of the viewer: draws rectangles and forwards clicks and
+ * moves to other drawing tools (polygons).
+ * @param {OpenSeadragon.Viewer} canvas
+ * @param {Function} callback - called with the drawn rectangle
+ * @param {{ click?: Function, move?: Function }} [other] - handlers of other tools
+ */
+function drawRectangle (canvas, callback, other = {}) {
   return new OpenSeadragon.MouseTracker({
     element: canvas.element,
+    clickHandler: (event) => other.click && other.click(event),
+    moveHandler: (event) => other.move && other.move(event),
     pressHandler: (event) => {
       if (canvas.element.dataset.tool !== 'rectangleDrawing') {
         return
