@@ -7,6 +7,7 @@
 
 ### Fixes and changes
 * On local images the polygon being drawn is now shown while drawing (lines between the points and to the pointer), not only after it is finished.
+* The *XML TEI* and *JSON* windows can be dragged anywhere on the screen again (they were stuck horizontally); they stay below the menu bar and inside the window.
 
 ## 2.3.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
 
