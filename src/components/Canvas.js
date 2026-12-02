@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { renderer } from './../utils/transformer'
 import Rectangle from './../utils/Rectangle'
 import Polygon from './../utils/Polygon'
+import { geometryOf, withGeometry, pathOf, handlesOf, handleAt, transformGeometry, HANDLE_CURSORS } from './../utils/canvasShapes'
+
+// Size of selection handles and their hit area, in screen pixels.
+const HANDLE_SIZE_PX = 10
+const HANDLE_HIT_PX = 8
+// Smallest rectangle side when resizing, in screen pixels.
+const MIN_SIZE_PX = 6
 
 const Canvas = ({
   currentAction,
@@ -22,8 +29,6 @@ const Canvas = ({
   const storageLayer = useRef()
   // Store points that are used to draw a non rectangular shape.
   const [points, setPoints] = useState([])
-  // This state is used to higlight the currently selected object.
-  const [selectedObject, setSelectedObject] = useState(null)
   // This layer is used for drawing.
   const drawingLayer = useRef()
   // This is a wrapper for the canvas element that is used for transformations.
@@ -40,8 +45,11 @@ const Canvas = ({
   // Set global scale for the canvas.
   const [scale, setScale] = useState(1)
   // Store current state of the editor.
-  // Store information whether user is dragging object or not.
-  const [isDraggingObject, setIsDraggingObject] = useState(false)
+  // Shape selected with the move tool and shape under the pointer.
+  const [selectedId, setSelectedId] = useState(null)
+  const [hoveredId, setHoveredId] = useState(null)
+  // Shape being moved / resized: { id, grip, start, startPoint, geometry }.
+  const shapeDrag = useRef(null)
   // Cursor map for certain actions.
   const cursorMap = useMemo(() => ({
     zoom: 'zoom-in',
@@ -204,13 +212,58 @@ const Canvas = ({
    * Register an effect that will be triggered each time an array of drawn objects
    * changes.
    */
-  useEffect(() => {
+  /**
+   * Draw all shapes on the storage layer and the selection (handles and the
+   * shape being dragged) on the drawing layer.
+   */
+  const drawShape = (context, geometry, { strokeStyle, fillStyle, lineWidth }) => {
+    const path = pathOf(geometry)
+    context.lineWidth = lineWidth
+    context.strokeStyle = strokeStyle
+    context.fillStyle = fillStyle
+    context.stroke(path)
+    context.fill(path)
+  }
+  const redrawShapes = () => {
+    if (!storageLayer.current || !drawingLayer.current) return
+    const drag = shapeDrag.current
     const context = storageLayer.current.getContext('2d')
     context.clearRect(0, 0, storageLayer.current.width, storageLayer.current.height)
     objects.forEach(object => {
-      object.draw(context)
+      if (drag && drag.id === object.id) return
+      const highlighted = currentAction.toolName === 'erasing'
+        ? object.id === hoveredId
+        : [hoveredId, selectedId].includes(object.id) && currentAction.toolName === 'cursor'
+      drawShape(context, geometryOf(object), highlighted
+        ? { ...temporaryObjectApparance, lineWidth: object.lineWidth }
+        : { strokeStyle: object.apparance.strokeStyle, fillStyle: object.apparance.fillStyle, lineWidth: object.lineWidth })
     })
-  }, [objects, scale])
+
+    if (currentAction.toolName !== 'cursor') return
+    const drawContext = drawingLayer.current.getContext('2d')
+    drawContext.clearRect(0, 0, drawingLayer.current.width, drawingLayer.current.height)
+    const selected = objects.find(object => object.id === selectedId)
+    if (!selected) return
+    const geometry = drag && drag.id === selectedId ? drag.geometry : geometryOf(selected)
+    if (drag && drag.id === selectedId) {
+      drawShape(drawContext, geometry, { ...temporaryObjectApparance, lineWidth: selected.lineWidth })
+    }
+    const size = HANDLE_SIZE_PX / scale
+    drawContext.lineWidth = 2 / scale
+    drawContext.strokeStyle = temporaryObjectApparance.strokeStyle
+    drawContext.fillStyle = 'rgb(255, 255, 255)'
+    handlesOf(geometry).forEach(({ handle, x, y }) => {
+      drawContext.beginPath()
+      if (handle === 'vertex') {
+        drawContext.arc(x, y, size / 2, 0, 2 * Math.PI)
+      } else {
+        drawContext.rect(x - size / 2, y - size / 2, size, size)
+      }
+      drawContext.fill()
+      drawContext.stroke()
+    })
+  }
+  useEffect(redrawShapes)
 
   // Draw polygon shape after tool change.
   useEffect(() => {
@@ -294,102 +347,6 @@ const Canvas = ({
     }
   }
   /**
-   * Higlight hovered object on the canvas.
-   * @param {Object} event - The event that triggered the highlighting.
-   */
-  const higlightHoveredObject = (e) => {
-    if (!isDraggingObject) {
-      const context = storageLayer.current.getContext('2d')
-      for (const [index, object] of objects.entries()) {
-        if (context.isPointInPath(object, e.nativeEvent.offsetX, e.nativeEvent.offsetY)) {
-          object.currentCentre = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY }
-          setObjects(state => {
-            state[index].strokeStyle = temporaryObjectApparance.strokeStyle
-            state[index].fillStyle = temporaryObjectApparance.fillStyle
-            return [...state]
-          })
-          setSelectedObject(object)
-          break
-        } else if (selectedObject) {
-          setSelectedObject(null)
-          storageLayer.current.style.cursor = 'default'
-          setObjects(state => {
-            state[index].resetColors()
-            return [...state]
-          })
-        }
-      }
-    }
-  }
-
-  /**
-   * Drag an object on the canvas.
-   * @param {Object} event - The event that triggered the dragging.
-   * @returns {void}
-   */
-  const dragObjectsOnCanvas = ({ nativeEvent, buttons }) => {
-    if (buttons === 1 && selectedObject !== null) {
-      storageLayer.current.style.cursor = 'move'
-      const context = drawingLayer.current.getContext('2d')
-      context.clearRect(0, 0, drawingLayer.current.width, drawingLayer.current.height)
-
-      if (selectedObject.name === 'Rectangle') {
-        setSelectedObject(object => {
-          try {
-            const positionX = (object.currentCentre.x - nativeEvent.offsetX) * object.scale
-            const positionY = (object.currentCentre.y - nativeEvent.offsetY) * object.scale
-            object.x = object.x - positionX
-            object.y = object.y - positionY
-            object.currentCentre = { x: nativeEvent.offsetX, y: nativeEvent.offsetY }
-          } catch (e) {}
-          return object
-        })
-      } else if (selectedObject.name === 'Polygon') {
-        setSelectedObject(object => {
-          try {
-            object.points = object.points.map(point => {
-              const positionX = (object.currentCentre.x - nativeEvent.offsetX) * object.scale
-              const positionY = (object.currentCentre.y - nativeEvent.offsetY) * object.scale
-              return {
-                x: point.x - positionX,
-                y: point.y - positionY
-              }
-            })
-            object.currentCentre = { x: nativeEvent.offsetX, y: nativeEvent.offsetY }
-          } catch (e) {}
-          return object
-        })
-      }
-
-      if (selectedObject) {
-        selectedObject.draw(context, false)
-      }
-    }
-  }
-
-  /**
-   * Redraw object to storage layer after movement.
-   */
-  const redrawObjectAfterMovement = () => {
-    const context = drawingLayer.current.getContext('2d')
-    context.clearRect(0, 0, drawingLayer.current.width, drawingLayer.current.height)
-
-    if (selectedObject !== null && currentAction.toolName === 'cursor') {
-      let object = null
-      if (selectedObject.name === 'Rectangle') {
-        object = new Rectangle(selectedObject, selectedObject.scale, temporaryObjectApparance)
-      } else if (selectedObject.name === 'Polygon') {
-        object = new Polygon(selectedObject.points, selectedObject.scale, temporaryObjectApparance)
-      }
-      object.copyApparance(selectedObject.apparance)
-      setObjects(state => [...state, object].filter(Boolean))
-    }
-
-    setSelectedObject(null)
-    setIsDraggingObject(false)
-  }
-
-  /**
    * Handle the zooming of the canvas.
    * @param {Object} event - The event that triggered the event.
    */
@@ -413,18 +370,66 @@ const Canvas = ({
   }
 
   /**
-   * Handle the mouse down event on the storage layer.
+   * Position of a mouse event in image pixels.
+   */
+  const toImagePoint = ({ clientX, clientY }) => {
+    const bounds = storageLayer.current.getBoundingClientRect()
+    return {
+      x: (clientX - bounds.left) * storageLayer.current.width / bounds.width,
+      y: (clientY - bounds.top) * storageLayer.current.height / bounds.height
+    }
+  }
+
+  /**
+   * Find what is under the pointer: a handle of the selected shape first,
+   * then the topmost shape.
+   */
+  const hitTest = (point) => {
+    const selected = objects.find(object => object.id === selectedId)
+    if (selected && currentAction.toolName === 'cursor') {
+      const grip = handleAt(geometryOf(selected), point, HANDLE_HIT_PX / scale)
+      if (grip) return { object: selected, grip }
+    }
+    const context = storageLayer.current.getContext('2d')
+    for (let index = objects.length - 1; index >= 0; index--) {
+      if (context.isPointInPath(pathOf(geometryOf(objects[index])), point.x, point.y)) {
+        return { object: objects[index], grip: { handle: 'move' } }
+      }
+    }
+    return null
+  }
+
+  /**
+   * Handle the mouse down event on the storage layer: select, start moving
+   * or resizing (move tool) or erase (eraser tool).
    * @param {Object} event - The event that triggered the event.
    */
   const handleOnMouseDownOnStorageLayer = (e) => {
+    if (e.button !== 0) return
+    const point = toImagePoint(e)
+    const hit = hitTest(point)
     switch (currentAction.toolName) {
       case 'erasing':
-        removeObject(selectedObject)
-        setSelectedObject(null)
+        if (hit) {
+          removeObject(hit.object)
+          setHoveredId(null)
+        }
         break
       case 'cursor':
-        removeObject(selectedObject)
-        setIsDraggingObject(true)
+        if (!hit) {
+          setSelectedId(null)
+          return
+        }
+        setSelectedId(hit.object.id)
+        shapeDrag.current = {
+          id: hit.object.id,
+          grip: hit.grip,
+          start: geometryOf(hit.object),
+          startPoint: point,
+          geometry: geometryOf(hit.object),
+          moved: false
+        }
+        e.preventDefault()
         break
       default:
         // Do nothing
@@ -432,42 +437,98 @@ const Canvas = ({
   }
 
   /**
-   * Handle the mouse move event on the storage layer.
+   * Handle the mouse move event on the storage layer: highlight the shape
+   * under the pointer and show a matching cursor.
    * @param {Object} event - The event that triggered the event.
    */
   const handleOnMouseMoveOnStorageLayer = (e) => {
-    switch (currentAction.toolName) {
-      case 'cursor':
-        higlightHoveredObject(e)
-        dragObjectsOnCanvas(e)
-        storageLayer.current.style.cursor = 'move'
-        break
-      case 'erasing':
-        higlightHoveredObject(e)
-        storageLayer.current.style.cursor = 'pointer'
-        break
-      default:
-        // Do nothing.
+    if (shapeDrag.current || !['cursor', 'erasing'].includes(currentAction.toolName)) return
+    const hit = hitTest(toImagePoint(e))
+    const id = hit ? hit.object.id : null
+    if (id !== hoveredId) setHoveredId(id)
+    if (currentAction.toolName === 'erasing') {
+      storageLayer.current.style.cursor = hit ? 'pointer' : 'default'
+    } else {
+      storageLayer.current.style.cursor = hit ? HANDLE_CURSORS[hit.grip.handle] : 'default'
     }
+  }
 
-    if (selectedObject === null) {
-      storageLayer.current.style.cursor = 'default'
-    }
+  const handleOnMouseLeaveStorageLayer = () => {
+    if (!shapeDrag.current && hoveredId) setHoveredId(null)
   }
 
   /**
-   * Handle the mouse up event on the storage layer.
-   * @param {Object} event - The event that triggered the event.
+   * While a shape is being moved or resized follow the pointer everywhere in
+   * the window, and store the new shape when the button is released.
    */
-  const handleOnMouseUpOnStorageLayer = (e) => {
-    switch (currentAction.toolName) {
-      case 'cursor':
-        redrawObjectAfterMovement()
-        break
-      default:
-        // Do nothing.
+  useEffect(() => {
+    const onMove = (e) => {
+      const drag = shapeDrag.current
+      if (!drag) return
+      const point = toImagePoint(e)
+      drag.geometry = transformGeometry(drag.start, drag.grip, point.x - drag.startPoint.x, point.y - drag.startPoint.y, MIN_SIZE_PX / scale)
+      drag.moved = true
+      storageLayer.current.style.cursor = drag.grip.handle === 'vertex' ? 'grabbing' : HANDLE_CURSORS[drag.grip.handle]
+      redrawShapes()
     }
-  }
+    const onUp = () => {
+      const drag = shapeDrag.current
+      if (!drag) return
+      shapeDrag.current = null
+      if (!drag.moved) {
+        redrawShapes()
+        return
+      }
+      const original = objects.find(object => object.id === drag.id)
+      if (!original) return
+      const updated = withGeometry(original, drag.geometry)
+      // Replace in place so the order (and the TEI zone numbers) stay the same.
+      setObjects(state => state.map(object => (object.id === drag.id ? updated : object)))
+      setSelectedId(updated.id)
+      setHoveredId(updated.id)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+  })
+
+  /**
+   * Keyboard: Delete removes the selected shape, Escape deselects it.
+   */
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (currentAction.toolName !== 'cursor' || !selectedId) return
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return
+      if (['Delete', 'Backspace'].includes(e.key)) {
+        e.preventDefault()
+        removeObject(objects.find(object => object.id === selectedId))
+        setSelectedId(null)
+      } else if (e.key === 'Escape') {
+        setSelectedId(null)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  })
+
+  /**
+   * Leaving the move tool deselects; drop selection of removed shapes.
+   */
+  useEffect(() => {
+    if (currentAction.toolName !== 'cursor') {
+      setSelectedId(null)
+      // Remove the selection handles.
+      const context = drawingLayer.current && drawingLayer.current.getContext('2d')
+      context && context.clearRect(0, 0, drawingLayer.current.width, drawingLayer.current.height)
+    }
+    if (!['cursor', 'erasing'].includes(currentAction.toolName)) setHoveredId(null)
+  }, [currentAction.toolName])
+  useEffect(() => {
+    if (selectedId && !objects.some(object => object.id === selectedId)) setSelectedId(null)
+  }, [objects, selectedId])
 
   /**
    * Handle the mouse down event on the canvas wrapper.
@@ -590,7 +651,7 @@ const Canvas = ({
           className='fixedLayer'
           onMouseMove={handleOnMouseMoveOnStorageLayer}
           onMouseDown={handleOnMouseDownOnStorageLayer}
-          onMouseUp={handleOnMouseUpOnStorageLayer}
+          onMouseLeave={handleOnMouseLeaveStorageLayer}
         >
           Storage layer
         </canvas>
