@@ -1,5 +1,13 @@
 # Image Annotation Tool
 
+## 2.3.1 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
+
+### New Features
+* Double-clicking finishes a polygon on every kind of image; the double-clicked point is its last point.
+
+### Fixes and changes
+* On local images the polygon being drawn is now shown while drawing (lines between the points and to the pointer), not only after it is finished.
+
 ## 2.3.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-02
 
 ### New Features

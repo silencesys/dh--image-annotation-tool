@@ -1,12 +1,16 @@
 import OSDPolygon, { getSvgLayer, renderDraft, pixelsToImage } from './OSDPolygon'
+import { removeDuplicatePoints } from './points'
 
 // Clicking closer than this (in screen pixels) to the first point closes the polygon.
 const CLOSE_DISTANCE_PX = 10
+// Points closer than this (in screen pixels) are merged, e.g. the two clicks of a double-click.
+const DUPLICATE_DISTANCE_PX = 4
 
 /**
  * Polygon drawing on an OpenSeadragon image: every click adds a point, the
- * polygon is finished by clicking its first point, pressing Enter, clicking
- * the polygon tool again or switching to another tool. Escape cancels it.
+ * polygon is finished by double-clicking (the double-clicked point is the
+ * last one), clicking its first point, pressing Enter, clicking the polygon
+ * tool again or switching to another tool. Escape cancels it.
  *
  * @param {OpenSeadragon.Viewer} viewer
  * @param {Function} onCreate - called with the new OSDPolygon
@@ -29,8 +33,9 @@ function drawPolygon (viewer, onCreate) {
 
   const finish = () => {
     const layer = getSvgLayer(viewer)
-    if (layer && points.length > 2) {
-      onCreate(new OSDPolygon(layer, points, apparance()))
+    const cleaned = layer ? removeDuplicatePoints(points, pixelsToImage(viewer, DUPLICATE_DISTANCE_PX)) : []
+    if (layer && cleaned.length > 2) {
+      onCreate(new OSDPolygon(layer, cleaned, apparance()))
     }
     cancel()
   }
@@ -57,6 +62,25 @@ function drawPolygon (viewer, onCreate) {
     renderDraft(layer, points, null, apparance())
   }
 
+  /**
+   * Double-click finishes the polygon. Both clicks of the double-click were
+   * already added as points; finish() merges them into one. The browser's
+   * dblclick event is used because OpenSeadragon's own detection counts
+   * every quick click and misses double-clicks after fast clicking.
+   */
+  const dblClick = () => {
+    if (!isActive() || !points.length) return
+    const layer = getSvgLayer(viewer)
+    const cleaned = layer ? removeDuplicatePoints(points, pixelsToImage(viewer, DUPLICATE_DISTANCE_PX)) : []
+    if (cleaned.length > 2) {
+      finish()
+    } else {
+      // Not enough points yet: keep drawing, without the duplicated point.
+      points = cleaned
+      renderDraft(layer, points, null, apparance())
+    }
+  }
+
   const move = (event) => {
     if (!isActive() || !points.length) return
     renderDraft(getSvgLayer(viewer), points, toImagePoint(event.position), apparance())
@@ -68,6 +92,7 @@ function drawPolygon (viewer, onCreate) {
     if (e.key === 'Enter') finish()
   }
   document.addEventListener('keydown', onKeyDown)
+  viewer.element.addEventListener('dblclick', dblClick)
 
   return {
     finish,
@@ -77,6 +102,7 @@ function drawPolygon (viewer, onCreate) {
     hasPoints: () => points.length > 0,
     destroy: () => {
       document.removeEventListener('keydown', onKeyDown)
+      viewer.element && viewer.element.removeEventListener('dblclick', dblClick)
     }
   }
 }
