@@ -4,6 +4,11 @@ import Rectangle from './../utils/Rectangle'
 import Polygon from './../utils/Polygon'
 import { geometryOf, withGeometry, pathOf, handlesOf, handleAt, transformGeometry, HANDLE_CURSORS } from './../utils/canvasShapes'
 import { removeDuplicatePoints } from './../utils/points'
+import { apparanceFor, categoryOf } from './../utils/categories'
+import { zoneIdBase } from './../utils/tei'
+import { saveLocalRegion } from './../utils/regionDownload'
+import useAnchor from './../utils/useAnchor'
+import RegionToolbar from './RegionToolbar'
 
 // Size of selection handles and their hit area, in screen pixels.
 const HANDLE_SIZE_PX = 10
@@ -25,7 +30,8 @@ const Canvas = ({
   toolCallbacks,
   objectApparance,
   temporaryObjectApparance,
-  preloadObjects
+  preloadObjects,
+  categories = []
 }) => {
   // This layer is used to store the background image
   const backgroundLayer = useRef()
@@ -114,7 +120,10 @@ const Canvas = ({
       }
     }
     const savedObjects = preloadObjects.map(object => {
-      return storeMethods[object.name.toLowerCase()](object)
+      const created = storeMethods[object.name.toLowerCase()](object)
+      // Regions from files of older versions have no category.
+      created.category = object.category || null
+      return created
     })
 
     setObjects(savedObjects)
@@ -232,19 +241,58 @@ const Canvas = ({
     context.stroke(path)
     context.fill(path)
   }
+  /**
+   * Colours of a region: those of its category, or its own colours for
+   * regions from older files.
+   */
+  const styleOf = (object) => {
+    const category = categoryOf(object, categories)
+    return category
+      ? { ...apparanceFor(category), lineWidth: object.lineWidth }
+      : { strokeStyle: object.apparance.strokeStyle, fillStyle: object.apparance.fillStyle, lineWidth: object.lineWidth }
+  }
+  /**
+   * Number badge at the top-left corner of a region (constant screen size).
+   */
+  const drawBadge = (context, geometry, number, color) => {
+    const xs = geometry.type === 'rect' ? [geometry.x, geometry.x + geometry.width] : geometry.points.map(p => p.x)
+    const ys = geometry.type === 'rect' ? [geometry.y, geometry.y + geometry.height] : geometry.points.map(p => p.y)
+    const text = String(number)
+    const height = 16 / scale
+    const padding = 4 / scale
+    context.save()
+    context.font = `600 ${11 / scale}px sans-serif`
+    const width = Math.max(context.measureText(text).width + 2 * padding, height)
+    const x = Math.min(...xs)
+    const top = Math.min(...ys)
+    const y = top - height >= 0 ? top - height : top
+    context.fillStyle = color
+    context.fillRect(x, y, width, height)
+    context.fillStyle = '#fff'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText(text, x + width / 2, y + height / 2 + 0.5 / scale)
+    context.restore()
+  }
   const redrawShapes = () => {
     if (!storageLayer.current || !drawingLayer.current) return
     const drag = shapeDrag.current
     const context = storageLayer.current.getContext('2d')
     context.clearRect(0, 0, storageLayer.current.width, storageLayer.current.height)
-    objects.forEach(object => {
+    objects.forEach((object, index) => {
+      const style = styleOf(object)
       if (drag && drag.id === object.id) return
-      const highlighted = currentAction.toolName === 'erasing'
-        ? object.id === hoveredId
-        : [hoveredId, selectedId].includes(object.id) && currentAction.toolName === 'cursor'
-      drawShape(context, geometryOf(object), highlighted
-        ? { ...temporaryObjectApparance, lineWidth: object.lineWidth }
-        : { strokeStyle: object.apparance.strokeStyle, fillStyle: object.apparance.fillStyle, lineWidth: object.lineWidth })
+      const geometry = geometryOf(object)
+      if (currentAction.toolName === 'erasing' && object.id === hoveredId) {
+        // About to be erased.
+        drawShape(context, geometry, { ...temporaryObjectApparance, lineWidth: object.lineWidth })
+      } else if (currentAction.toolName === 'cursor' && [hoveredId, selectedId].includes(object.id)) {
+        // Hovered or selected: same colours, thicker outline.
+        drawShape(context, geometry, { ...style, lineWidth: Math.max(object.lineWidth * 2, 4 / scale) })
+      } else {
+        drawShape(context, geometry, style)
+      }
+      drawBadge(context, geometry, index + 1, style.strokeStyle)
     })
 
     if (currentAction.toolName !== 'cursor') return
@@ -254,11 +302,13 @@ const Canvas = ({
     if (!selected) return
     const geometry = drag && drag.id === selectedId ? drag.geometry : geometryOf(selected)
     if (drag && drag.id === selectedId) {
-      drawShape(drawContext, geometry, { ...temporaryObjectApparance, lineWidth: selected.lineWidth })
+      const style = styleOf(selected)
+      drawShape(drawContext, geometry, { ...style, lineWidth: Math.max(selected.lineWidth * 2, 4 / scale) })
+      drawBadge(drawContext, geometry, objects.indexOf(selected) + 1, style.strokeStyle)
     }
     const size = HANDLE_SIZE_PX / scale
     drawContext.lineWidth = 2 / scale
-    drawContext.strokeStyle = temporaryObjectApparance.strokeStyle
+    drawContext.strokeStyle = styleOf(selected).strokeStyle
     drawContext.fillStyle = 'rgb(255, 255, 255)'
     handlesOf(geometry).forEach(({ handle, x, y }) => {
       drawContext.beginPath()
@@ -687,6 +737,29 @@ const Canvas = ({
     }
   }
 
+  /**
+   * Screen box of the selected region, for the region toolbar.
+   */
+  const selectedObject = currentAction.toolName === 'cursor' ? objects.find(object => object.id === selectedId) : null
+  const anchor = useAnchor(() => {
+    const object = objects.find(item => item.id === selectedId)
+    if (!object || !storageLayer.current) return null
+    const drag = shapeDrag.current
+    const geometry = drag && drag.id === selectedId ? drag.geometry : geometryOf(object)
+    const xs = geometry.type === 'rect' ? [geometry.x, geometry.x + geometry.width] : geometry.points.map(p => p.x)
+    const ys = geometry.type === 'rect' ? [geometry.y, geometry.y + geometry.height] : geometry.points.map(p => p.y)
+    const bounds = storageLayer.current.getBoundingClientRect()
+    const kx = bounds.width / storageLayer.current.width
+    const ky = bounds.height / storageLayer.current.height
+    return {
+      left: bounds.left + Math.min(...xs) * kx,
+      right: bounds.left + Math.max(...xs) * kx,
+      top: bounds.top + Math.min(...ys) * ky,
+      bottom: bounds.top + Math.max(...ys) * ky
+    }
+  }, Boolean(selectedObject))
+  const selectedIndex = selectedObject ? objects.indexOf(selectedObject) : -1
+
   return (
     <div
       id='imageEditor'
@@ -728,6 +801,28 @@ const Canvas = ({
           Drawing layer
         </canvas>
       </div>
+      {selectedObject && (
+        <RegionToolbar
+          key={selectedObject.id}
+          anchor={anchor}
+          number={selectedIndex + 1}
+          categoryId={selectedObject.category}
+          categories={categories}
+          onCategoryChange={(id) => {
+            selectedObject.category = id
+            setObjects(state => [...state])
+          }}
+          onSave={() => saveLocalRegion({
+            imageSrc: backgroundSettings.imgData,
+            geometry: geometryOf(selectedObject),
+            fileName: `${zoneIdBase(backgroundSettings)}--${selectedIndex + 1}`
+          })}
+          onDelete={() => {
+            removeObject(selectedObject)
+            setSelectedId(null)
+          }}
+        />
+      )}
     </div>
   )
 }

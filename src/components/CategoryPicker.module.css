@@ -1,0 +1,166 @@
+.CategoryPicker {
+  position: relative;
+}
+.Trigger {
+  cursor: pointer;
+}
+.Popover {
+  position: fixed;
+  width: 270px;
+  background-color: rgb(var(--white));
+  border-radius: .5rem;
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.1), 0 5px 20px rgba(0, 0, 0, 0.15);
+  color: rgb(var(--black));
+  font-size: .85rem;
+  z-index: 101;
+  overflow: hidden;
+}
+.Head {
+  padding: .6rem .75rem;
+  font-weight: 600;
+  font-size: .8rem;
+  border-bottom: 1px solid rgb(var(--grey-200));
+}
+.List {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.Item + .Item {
+  border-top: 1px solid rgb(var(--grey-100));
+}
+.Option {
+  display: flex;
+  align-items: center;
+}
+.Selected {
+  background-color: rgba(var(--blue-500), .08);
+}
+.Choose {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  padding: .5rem .75rem;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.Choose:hover {
+  background-color: rgba(var(--grey-500), .08);
+}
+.Swatch {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.Name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.Type {
+  color: rgb(var(--grey-500));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .7rem;
+}
+.Check {
+  color: rgb(var(--blue-500));
+}
+.Icon {
+  padding: .5rem .75rem;
+  background: none;
+  border: none;
+  color: rgb(var(--grey-500));
+  cursor: pointer;
+}
+.Icon:hover {
+  color: rgb(var(--blue-500));
+}
+.Edit {
+  padding: .6rem .75rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  background-color: rgba(var(--grey-500), .05);
+}
+.Row {
+  display: flex;
+  gap: .5rem;
+}
+.Field {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  font-size: .7rem;
+  color: rgb(var(--grey-500));
+}
+.Grow {
+  flex: 1;
+}
+.Field input[type='text'] {
+  padding: .3rem .4rem;
+  border: 1px solid rgb(var(--grey-200));
+  border-radius: .25rem;
+  font: inherit;
+  font-size: .85rem;
+  color: rgb(var(--black));
+}
+.Field input[type='color'] {
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgb(var(--grey-200));
+  border-radius: .25rem;
+  background: none;
+}
+.Actions {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.Done,
+.Danger,
+.Add {
+  padding: .3rem .6rem;
+  border-radius: .25rem;
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+}
+.Done {
+  margin-left: auto;
+  border: 1px solid rgba(var(--blue-500), .3);
+  background-color: rgba(var(--blue-500), .1);
+  color: rgb(var(--blue-500));
+}
+.Danger {
+  border: 1px solid transparent;
+  background: none;
+  color: rgb(var(--red-500));
+}
+.Danger:hover {
+  border-color: rgba(var(--red-500), .3);
+}
+.Add {
+  display: block;
+  width: 100%;
+  padding: .55rem .75rem;
+  border: none;
+  border-top: 1px solid rgb(var(--grey-200));
+  border-radius: 0;
+  background: none;
+  color: rgb(var(--blue-500));
+  text-align: left;
+}
+.Add:hover {
+  background-color: rgba(var(--blue-500), .06);
+}

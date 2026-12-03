@@ -15,12 +15,13 @@ import ModalAbout from './components/ModalAbout'
 import ModalFeedback from './components/ModalFeedback'
 import JSONToolbar from './components/ToolbarJSON'
 import config from './utils/constants/config'
-import { convertHexToRgb, convertRgbToHex } from './utils/colors'
 import Tooltip from './components/ToolTooltip'
 import { saveFile, openFile, getFileName } from './utils/fileHandling'
 import TEIToolbar from './components/ToolbarTEI'
 import windowStyle from './components/ToolbarWindow.module.css'
 import { buildFacsimile } from './utils/tei'
+import CategoryPicker from './components/CategoryPicker'
+import { DEFAULT_CATEGORIES, apparanceFor, loadStoredCategories, storeCategories, sanitizeCategories } from './utils/categories'
 
 // Order in which the code windows are stacked.
 const WINDOW_ORDER = ['XML TEI', 'JSON']
@@ -28,7 +29,6 @@ const WINDOW_ORDER = ['XML TEI', 'JSON']
 const App = () => {
   // Draggable error silenter.
   const toolBar = useRef(null)
-  const colorPicker = useRef(null)
   // This state is used to store the current information about size of canvas
   // and name of the file that was used as a background image.
   const [backgroundSettings, setBackgroundSettings] = useState({
@@ -50,10 +50,49 @@ const App = () => {
   const toolCallbacks = useRef({})
   const [mode, setMode] = useState('OpenSeaCanvas')
   const [fullScreen, setFullScreen] = useState(false)
-  // Configuration for drew objects.
-  const [objectApparance, setObjectApparance] = useState({
-    fillStyle: config.fill, strokeStyle: config.strokeFill, lineWidth: 3
+  // Region categories (name, colour, TEI @type) and the one used for new
+  // regions. Remembered by the browser and saved in project files.
+  const [categories, setCategories] = useState(() => {
+    const stored = loadStoredCategories()
+    return stored ? stored.categories : DEFAULT_CATEGORIES
   })
+  const [currentCategoryId, setCurrentCategoryId] = useState(() => {
+    const stored = loadStoredCategories()
+    return stored && stored.categories.some(c => c.id === stored.current) ? stored.current : (stored ? stored.categories[0].id : DEFAULT_CATEGORIES[0].id)
+  })
+  const currentCategory = categories.find(c => c.id === currentCategoryId) || categories[0]
+  useEffect(() => {
+    storeCategories(categories, currentCategoryId)
+  }, [categories, currentCategoryId])
+  // Configuration for drew objects: the colours of the current category.
+  const objectApparance = useMemo(() => apparanceFor(currentCategory), [currentCategory])
+  // New regions get the current category. Regions loaded from older files
+  // have category null and keep their own colours.
+  useEffect(() => {
+    let assigned = false
+    objects.forEach(object => {
+      if (object.category === undefined) {
+        object.category = currentCategory.id
+        assigned = true
+      }
+    })
+    if (assigned) setObjects(state => [...state])
+  }, [objects, currentCategory])
+  /**
+   * Remove a category; its regions move to the first remaining category.
+   */
+  const deleteCategory = (id) => {
+    const remaining = categories.filter(c => c.id !== id)
+    if (!remaining.length) return
+    const used = objects.filter(object => object.category === id).length
+    if (used && !window.confirm(`${used} region${used > 1 ? 's use' : ' uses'} this category. They will move to “${remaining[0].name}”. Continue?`)) return
+    objects.forEach(object => {
+      if (object.category === id) object.category = remaining[0].id
+    })
+    setObjects(state => [...state])
+    setCategories(remaining)
+    if (currentCategoryId === id) setCurrentCategoryId(remaining[0].id)
+  }
   // Configuration for objects that are drawn on the canvas.
   const temporaryObjectApparance = useMemo(() => ({
     fillStyle: config.temporaryFill, strokeStyle: config.temporaryStrokeFill, lineWidth: 3
@@ -77,13 +116,14 @@ const App = () => {
       name: 'Save...',
       action: () => saveFile(
         `${backgroundSettings.fileName}.ima`, {
-          objects: objects.map(obj => obj.export),
+          objects: objects.map(obj => ({ ...obj.export, category: obj.category || null })),
+          categories,
           mode: mode,
           fileName: backgroundSettings.fileName,
           backgroundURL: mode === 'Canvas' ? backgroundSettings.imgData : backgroundSettings.url,
           tileSourceType: mode === 'Canvas' ? null : backgroundSettings.tileSourceType,
           iiif: mode === 'Canvas' ? null : backgroundSettings.iiif,
-          fileVersion: '1.1'
+          fileVersion: '1.2'
         })
     }, {}, {
       name: 'Refresh',
@@ -150,6 +190,15 @@ const App = () => {
       setMode('Canvas')
       setBackgroundSettings({ imgData: storedData.backgroundURL, fileName: storedData.fileName, reset: false, url: null, iiif: null })
       setManifest(null)
+    }
+    // Categories of the project (files from older versions have none) are
+    // added to your own; the project's version wins for shared ones.
+    const storedCategories = sanitizeCategories(storedData.categories)
+    if (storedCategories) {
+      setCategories(current => [
+        ...storedCategories,
+        ...current.filter(category => !storedCategories.some(stored => stored.id === category.id))
+      ])
     }
     // Preload stored objects
     setPreoloadObjects(storedData.objects)
@@ -302,31 +351,9 @@ const App = () => {
     }
   }
 
-  const hexToRGBA = (hex, opacity = 1) => {
-    const rgb = convertHexToRgb(hex)
-
-    return `rgba(${rgb.join(', ')}, ${opacity})`
-  }
-
-  const handleColorChange = ({ target, nativeEvent: { srcElement } }) => {
-    const { value: color } = target
-    const fillStyle = hexToRGBA(color, 0.5)
-    const strokeStyle = hexToRGBA(color)
-
-    // eslint-disable-next-line no-undef
-    const event = new CustomEvent('colorUpdate', { detail: { fillStyle, strokeStyle } })
-    srcElement.dispatchEvent(event)
-
-    setObjectApparance(state => ({
-      ...state,
-      fillStyle,
-      strokeStyle
-    }))
-  }
-
   // The TEI <facsimile> snippet shown in the XML TEI window.
   const code = backgroundSettings.fileName
-    ? buildFacsimile({ objects, backgroundSettings })
+    ? buildFacsimile({ objects, backgroundSettings, categories })
     : '<!-- Open an image to get its <facsimile> markup. -->'
 
   const toolDescription = {
@@ -377,6 +404,7 @@ const App = () => {
         toolCallbacks={toolCallbacks}
         temporaryObjectApparance={temporaryObjectApparance}
         preloadObjects={preloadObjects}
+        categories={categories}
       />
       <Draggable
         onStart={() => setisDragging(true)}
@@ -436,18 +464,12 @@ const App = () => {
             </button>
           </Tooltip>
           <div className='toolsPane__ColorSelectGroup'>
-            <div
-              className='toolsPane__ColorSelect'
-              style={{ backgroundColor: objectApparance.strokeStyle }}
-              onClick={() => colorPicker.current.click()}
-            />
-            <input
-              type='color'
-              id='tool_ColorPicker'
-              className='toolsPane__ColorSelectInput'
-              onChange={handleColorChange}
-              ref={colorPicker}
-              value={convertRgbToHex(objectApparance.strokeStyle)}
+            <CategoryPicker
+              categories={categories}
+              currentId={currentCategory.id}
+              onSelect={setCurrentCategoryId}
+              onChange={setCategories}
+              onDelete={deleteCategory}
             />
           </div>
         </div>

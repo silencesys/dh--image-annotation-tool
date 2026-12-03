@@ -1,5 +1,20 @@
 # Image Annotation Tool
 
+## 2.5.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-03
+
+### New Features
+* Region categories: the colour swatch at the bottom of the toolbar now chooses the category of new regions. Categories have a name, a colour and a TEI value, which is written to the zone as `@type` (the default *Region* category adds none). Add, rename, recolour and remove categories in the same menu. They are saved in project files and remembered by the browser.
+* Every region shows its zone number (the same number as in its TEI `xml:id`), in its category's colour.
+* Selecting a region with the move tool shows a toolbar next to it: change its category, *Save* its image or delete it.
+  * Local images: the region is cut from the original image at full resolution (PNG).
+  * IIIF images: the image server crops the region (JPEG). When the server doesn't allow the browser to save it (no CORS), a link opens the crop in a new tab.
+  * Polygons are saved as PNG, with everything outside the polygon transparent.
+  * Not available for DZI images.
+
+### Fixes and changes
+* Hovered and selected regions keep their own colour and get a thicker outline; only the eraser shows the "will be removed" colour.
+* Opening a project adds its categories to yours instead of replacing them.
+
 ## 2.4.0 &#8239;&#8239;&#8239;&#8239; 🗓 2026-12-03
 
 ### New Features

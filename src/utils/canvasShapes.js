@@ -55,6 +55,7 @@ export const withGeometry = (object, geometry) => {
     created = new Polygon(geometry.points.map(({ x, y }) => ({ x: x * s, y: y * s })), s, object.apparance)
   }
   created.copyApparance(object.apparance)
+  created.category = object.category
   return created
 }
 

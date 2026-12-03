@@ -28,6 +28,40 @@ const ensureHandles = (element) => {
   })
 }
 
+// Called with the id of the selected shape, or null when nothing is selected.
+let selectionListener = null
+export const setSelectionListener = (listener) => {
+  selectionListener = listener
+}
+const notifySelection = (id) => selectionListener && selectionListener(id)
+
+/**
+ * Keep the number badge of a shape at its top-left corner.
+ * @param {OpenSeadragon.Viewer} viewer
+ * @param {object} object - OSDRectangle or OSDPolygon with a `badge` element
+ * @param {OpenSeadragon.Point} point - top-left corner in viewport coordinates
+ */
+export const placeBadge = (viewer, object, point) => {
+  if (!object.badge) return
+  if (viewer.getOverlayById(object.badge)) {
+    viewer.updateOverlay(object.badge, point, OpenSeadragon.Placement.BOTTOM_LEFT)
+  } else {
+    viewer.addOverlay({ element: object.badge, location: point, placement: OpenSeadragon.Placement.BOTTOM_LEFT })
+  }
+}
+
+/**
+ * Top-left corner of a shape in viewport coordinates.
+ */
+export const topLeftOf = (viewer, object) => {
+  if (object.name === 'Polygon') {
+    const xs = object.points.map(p => p.x)
+    const ys = object.points.map(p => p.y)
+    return viewer.viewport.imageToViewportCoordinates(Math.min(...xs), Math.min(...ys))
+  }
+  return new OpenSeadragon.Point(object.overlay.x, object.overlay.y)
+}
+
 /**
  * Deselect every rectangle, optionally except one.
  * @param {HTMLElement} [except]
@@ -42,6 +76,7 @@ export const clearSelection = (except = null) => {
       if (!except || node.dataset.id !== except.dataset.id) node.remove()
     })
   })
+  if (!except) notifySelection(null)
 }
 
 /**
@@ -97,6 +132,7 @@ function handleOverlay (osdRectangle, viewer, onChange, onDelete) {
 
       clearSelection(element)
       element.classList.add(SELECTED_CLASS)
+      notifySelection(osdRectangle.id)
       const overlay = viewer.getOverlayById(element)
       if (!overlay) return
       const bounds = overlay.getBounds(viewer.viewport)
@@ -116,6 +152,7 @@ function handleOverlay (osdRectangle, viewer, onChange, onDelete) {
       const rect = transformRect(drag.start, drag.handle, point.x - drag.startPoint.x, point.y - drag.startPoint.y, drag.minSize)
       drag.rect = new OpenSeadragon.Rect(rect.x, rect.y, rect.width, rect.height)
       viewer.updateOverlay(element, drag.rect)
+      placeBadge(viewer, osdRectangle, new OpenSeadragon.Point(rect.x, rect.y))
       event.preventDefaultAction = true
     },
     releaseHandler: () => {
@@ -166,6 +203,7 @@ export function handleShapes (layer, viewer, findObject, onChange, onDelete) {
       if (tool !== 'cursor') return
       clearSelection(polygon.element)
       polygon.select()
+      notifySelection(polygon.id)
       drag = {
         polygon,
         vertex: target.dataset.index !== undefined ? Number(target.dataset.index) : null,
@@ -187,6 +225,7 @@ export function handleShapes (layer, viewer, findObject, onChange, onDelete) {
         return vertex
       })
       drag.moved = true
+      placeBadge(viewer, drag.polygon, topLeftOf(viewer, drag.polygon))
       event.preventDefaultAction = true
     },
     releaseHandler: () => {

@@ -1,11 +1,16 @@
 import OpenSeaDragon from 'openseadragon'
 import { useEffect, useRef, useState, useMemo } from 'react'
 import drawRectangle from '../utils/drawCanvas'
-import overlayHandler, { clearSelection, handleShapes } from '../utils/handleOverlay'
+import overlayHandler, { clearSelection, handleShapes, setSelectionListener, placeBadge, topLeftOf } from '../utils/handleOverlay'
 import OSDRectangle from '../utils/OSDRectangle'
 import OSDPolygon, { getSvgLayer } from '../utils/OSDPolygon'
 import drawPolygon from '../utils/drawPolygon'
 import { loadTileSource } from '../utils/iiif'
+import { apparanceFor, categoryOf } from '../utils/categories'
+import { zoneIdBase } from '../utils/tei'
+import { saveIiifRegion, saveRemoteImageRegion } from '../utils/regionDownload'
+import useAnchor from '../utils/useAnchor'
+import RegionToolbar from './RegionToolbar'
 
 const OpenSeaDragonCanvas = ({
   currentAction,
@@ -16,9 +21,16 @@ const OpenSeaDragonCanvas = ({
   setBackgroundSettings,
   setPreoloadObjects,
   preloadObjects,
-  toolCallbacks
+  toolCallbacks,
+  categories = []
 }) => {
   const [viewer, setViewer] = useState(null)
+  // Region selected with the move tool (its toolbar is shown).
+  const [selectedId, setSelectedId] = useState(null)
+  useEffect(() => {
+    setSelectionListener(setSelectedId)
+    return () => setSelectionListener(null)
+  }, [])
   const polygonDrawer = useRef(null)
   // The polygon tool button calls this to finish the polygon being drawn.
   if (toolCallbacks) {
@@ -71,6 +83,8 @@ const OpenSeaDragonCanvas = ({
             const layer = getSvgLayer(viewer)
             if (layer && Array.isArray(object.points) && object.points.length > 2) {
               const polygon = new OSDPolygon(layer, object.points, object.apparance)
+              // Regions from files of older versions have no category.
+              polygon.category = object.category || null
               setObjects(objects => [...objects, polygon])
             }
             return
@@ -87,6 +101,7 @@ const OpenSeaDragonCanvas = ({
           viewer.addOverlay(overlayElement, new OpenSeaDragon.Rect(rectangle.x, rectangle.y, rectangle.width, rectangle.height))
           const osdRectangle = new OSDRectangle(rectangle, overlayElement)
           osdRectangle.scaleWith(viewer.viewport.viewportToImageRectangle.bind(viewer.viewport))
+          osdRectangle.category = object.category || null
           setObjects(objects => [...objects, osdRectangle])
         })
     }
@@ -250,6 +265,7 @@ const OpenSeaDragonCanvas = ({
         object.overlayHandler && object.overlayHandler.destroy()
         object.overlayHandler = null
         setObjects(state => state.filter(obj => obj.id !== object.id))
+        if (object.badge) viewer.removeOverlay(object.badge)
         if (object.name === 'Polygon') {
           object.remove()
         } else {
@@ -433,6 +449,93 @@ const OpenSeaDragonCanvas = ({
     }
   }, [objectApparance, viewer, currentAction, cursorMap, setObjects, setBackgroundSettings])
 
+  /**
+   * Colours from the regions' categories and the zone number badges.
+   */
+  useEffect(() => {
+    if (!viewer || !viewer.world || !viewer.world.getItemCount()) return
+    objects.forEach((object, index) => {
+      if (!object.element) return
+      const category = categoryOf(object, categories)
+      if (category) {
+        const { strokeStyle, fillStyle } = apparanceFor(category)
+        if (object.name === 'Polygon') {
+          object.element.setAttribute('stroke', strokeStyle)
+          object.element.setAttribute('fill', fillStyle)
+        } else {
+          object.element.style.borderColor = strokeStyle
+          object.element.style.background = fillStyle
+        }
+      }
+      const color = object.name === 'Polygon' ? object.element.getAttribute('stroke') : object.element.style.borderColor
+      if (object.name !== 'Polygon') object.element.style.color = color
+      if (!object.badge) {
+        object.badge = document.createElement('div')
+        object.badge.className = 'openSeaDragon__Badge'
+      }
+      object.badge.textContent = String(index + 1)
+      object.badge.style.backgroundColor = color
+      placeBadge(viewer, object, topLeftOf(viewer, object))
+    })
+  }, [objects, categories, viewer])
+
+  /**
+   * Toolbar of the selected region.
+   */
+  const selectedObject = currentAction.toolName === 'cursor' ? objects.find(object => object.id === selectedId) : null
+  const selectedIndex = selectedObject ? objects.indexOf(selectedObject) : -1
+  useEffect(() => {
+    if (selectedId && !objects.some(object => object.id === selectedId)) setSelectedId(null)
+  }, [objects, selectedId])
+  const anchor = useAnchor(() => {
+    const object = objects.find(item => item.id === selectedId)
+    if (!object || !object.element || !object.element.isConnected) return null
+    return object.element.getBoundingClientRect()
+  }, Boolean(selectedObject))
+
+  /**
+   * Save the selected region's image: cropped by the IIIF image server, or
+   * from the plain image of a IIIF canvas. Not available for DZI images.
+   */
+  const { iiif, tileSourceType } = backgroundSettings
+  const geometryOfSelected = () => {
+    if (selectedObject.name === 'Polygon') return { type: 'polygon', points: selectedObject.points }
+    const { x, y, rx, ry } = selectedObject.scaled
+    return { type: 'rect', x, y, width: rx - x, height: ry - y }
+  }
+  const httpsOnHttpsPage = (url) => (window.location.protocol === 'https:' && url.startsWith('http://') ? `https://${url.slice(7)}` : url)
+  let saveSelected = null
+  if (selectedObject && iiif && iiif.serviceId) {
+    saveSelected = () => saveIiifRegion({
+      serviceId: httpsOnHttpsPage(iiif.serviceId),
+      version: iiif.serviceVersion,
+      geometry: geometryOfSelected(),
+      width: backgroundSettings.lrx,
+      height: backgroundSettings.lry,
+      fileName: `${zoneIdBase(backgroundSettings)}--${selectedIndex + 1}`
+    })
+  } else if (selectedObject && tileSourceType === 'image') {
+    saveSelected = () => saveRemoteImageRegion({
+      url: backgroundSettings.url,
+      geometry: geometryOfSelected(),
+      fileName: `${zoneIdBase(backgroundSettings)}--${selectedIndex + 1}`
+    })
+  }
+
+  const removeSelected = () => {
+    if (!selectedObject || !viewer) return
+    selectedObject.overlayHandler && selectedObject.overlayHandler.destroy()
+    selectedObject.overlayHandler = null
+    if (selectedObject.badge) viewer.removeOverlay(selectedObject.badge)
+    if (selectedObject.name === 'Polygon') {
+      selectedObject.remove()
+    } else {
+      viewer.removeOverlay(selectedObject.element)
+    }
+    setObjects(state => state.filter(obj => obj.id !== selectedObject.id))
+    clearSelection()
+  }
+
   return (
     <div className='openSeaDragon' ref={wrapper}>
       <div id='openSeaDragonCanvas' className='openSeaDragon__Canvas' />
@@ -440,6 +543,21 @@ const OpenSeaDragonCanvas = ({
         <div className='openSeaDragon__Error' role='alert'>
           <strong>The image could not be opened.</strong> {openError} Check the URL and that the server allows cross-origin (CORS) requests.
         </div>
+      )}
+      {selectedObject && (
+        <RegionToolbar
+          key={selectedObject.id}
+          anchor={anchor}
+          number={selectedIndex + 1}
+          categoryId={selectedObject.category}
+          categories={categories}
+          onCategoryChange={(id) => {
+            selectedObject.category = id
+            setObjects(state => [...state])
+          }}
+          onSave={saveSelected}
+          onDelete={removeSelected}
+        />
       )}
     </div>
   )

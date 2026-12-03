@@ -1,5 +1,11 @@
 [
   {
+    "title": "Region categories and downloads",
+    "slug": "region-categories",
+    "cover": "/whats-new/region-categories.png",
+    "content": "Sort regions into your own categories, each with a colour, using the swatch at the bottom of the toolbar. The category is written to the TEI as the zone's @type. Every region shows its zone number, and when you select one with the move tool you can change its category or save its image."
+  },
+  {
     "title": "IIIF manifests",
     "slug": "iiif-manifests",
     "cover": "/whats-new/iiif-manifests.png",
