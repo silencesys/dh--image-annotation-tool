@@ -110,6 +110,14 @@ body {
   border-radius: .25rem;
   transition: all .3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
+.toolsPane button.toolsPane__ColorSelect {
+  width: 35px;
+  height: 35px;
+  padding: 0;
+  margin: .5rem auto;
+  border: 1px solid rgba(var(--grey-200));
+  cursor: pointer;
+}
 .toolsPane__ColorSelect:hover {
   border-color: rgba(var(--red-500));
 }
@@ -260,10 +268,15 @@ body {
 .erasing .openSeaDragon__Overlay {
   pointer-events: all;
 }
-.cursor .openSeaDragon__Overlay:hover,
+/* Hovered / selected regions keep their category colour and get a thicker
+   outline; only the eraser shows the "will be removed" colour. */
 .erasing .openSeaDragon__Overlay:hover {
   border-color: rgba(173, 90, 46) !important;
   background: rgba(173, 90, 46, 0.5) !important;
+}
+.cursor .openSeaDragon__Overlay:hover,
+.cursor .openSeaDragon__Overlay.is-selected {
+  box-shadow: 0 0 0 2px currentColor;
 }
 .erasing .openSeaDragon__Overlay:hover {
   cursor: pointer;
@@ -278,8 +291,6 @@ body {
   height: 100%;
 }
 .cursor .openSeaDragon__Overlay.is-selected {
-  border-color: rgba(173, 90, 46) !important;
-  background: rgba(173, 90, 46, 0.35) !important;
   cursor: move;
 }
 .openSeaDragon__Handle {
@@ -321,11 +332,26 @@ body {
 .erasing .openSeaDragon__Shape {
   pointer-events: visiblePainted;
 }
-.cursor .openSeaDragon__Shape:hover,
-.erasing .openSeaDragon__Shape:hover,
-.cursor .openSeaDragon__Shape.is-selected {
+.erasing .openSeaDragon__Shape:hover {
   stroke: rgb(173, 90, 46);
   fill: rgba(173, 90, 46, 0.4);
+}
+.cursor .openSeaDragon__Shape:hover,
+.cursor .openSeaDragon__Shape.is-selected {
+  stroke-width: 6;
+}
+/* Zone number shown at the top-left corner of each region. */
+.openSeaDragon__Badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 2px;
+  color: #fff;
+  font: 600 11px/16px sans-serif;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
 }
 .cursor .openSeaDragon__Shape { cursor: move; }
 .erasing .openSeaDragon__Shape { cursor: pointer; }

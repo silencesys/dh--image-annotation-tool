@@ -15,6 +15,8 @@ Supported sources:
 - IIIF images – Image API 2 and 3 (`info.json`),
 - Deep Zoom images (DZI).
 
+Use the colour swatch at the bottom of the toolbar to sort regions into categories (for example *Initial*, *Text block*, *Marginalia*). Each category has a colour and a TEI value that is written to the zone's `@type`. Select a region with the move tool to change its category, save its image or delete it.
+
 Some IIIF servers do not allow other websites to load their documents (they send no CORS headers). The app then loads the manifest or `info.json` through a small proxy at `/api/iiif-proxy` (see below); the image tiles are still loaded directly from the image server.
 
 Open *Window > XML TEI* to get a `<facsimile>` element that you can paste into your TEI file (between `<teiHeader>` and `<text>`). Local images are referenced by file name, so keep them in the same folder as the XML file. Use `@facs` to link the transcription to the zones, e.g. `<lb facs="#fol-01r--1"/>`.

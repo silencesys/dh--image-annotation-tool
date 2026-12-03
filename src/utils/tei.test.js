@@ -107,6 +107,20 @@ describe('buildFacsimile', () => {
   })
 })
 
+describe('categories', () => {
+  const categories = [{ id: 'a', name: 'Initial', type: 'initial', color: '#D85A30' }, { id: 'r', name: 'Region', type: '', color: '#1E3E6F' }]
+  it('writes the category as zone/@type', () => {
+    const initial = { ...rect(1, 1, 20, 20), category: 'a' }
+    const plain = { ...rect(30, 30, 50, 50), category: 'r' }
+    const legacy = rect(60, 60, 80, 80)
+    const zones = parseInTei(buildFacsimile({ objects: [initial, plain, legacy], backgroundSettings: { lrx: 100, lry: 100, fileName: '001.jpg' }, categories }))
+      .getElementsByTagNameNS(TEI_NS, 'zone')
+    expect(zones[0].getAttribute('type')).toBe('initial')
+    expect(zones[1].hasAttribute('type')).toBe(false)
+    expect(zones[2].hasAttribute('type')).toBe(false)
+  })
+})
+
 describe('helpers', () => {
   it('normalises and clips rectangles', () => {
     expect(rectangleCoordinates({ x: 50, y: 60, rx: -10, ry: 10 }, 100, 100)).toEqual({ ulx: 0, uly: 10, lrx: 50, lry: 60 })

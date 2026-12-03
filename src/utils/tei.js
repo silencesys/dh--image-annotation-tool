@@ -153,9 +153,10 @@ const graphicFor = (backgroundSettings) => {
  * @param {object} params
  * @param {Array} params.objects - drawn objects
  * @param {object} params.backgroundSettings - current background (size, file name, IIIF info)
+ * @param {Array} [params.categories] - region categories; their `type` becomes the zone's @type
  * @returns {string}
  */
-export const buildFacsimile = ({ objects = [], backgroundSettings = {} }) => {
+export const buildFacsimile = ({ objects = [], backgroundSettings = {}, categories = [] }) => {
   const width = round(backgroundSettings.lrx)
   const height = round(backgroundSettings.lry)
   const base = zoneIdBase(backgroundSettings)
@@ -187,7 +188,8 @@ export const buildFacsimile = ({ objects = [], backgroundSettings = {} }) => {
   objects.forEach((object, index) => {
     const zone = zoneAttributes(object, width, height)
     if (zone) {
-      lines.push(`    <zone${attributes({ 'xml:id': `${base}--${index + 1}`, ...zone })}/>`)
+      const category = object.category && categories.find(c => c.id === object.category)
+      lines.push(`    <zone${attributes({ 'xml:id': `${base}--${index + 1}`, type: category ? category.type : undefined, ...zone })}/>`)
     }
   })
   lines.push('  </surface>')
